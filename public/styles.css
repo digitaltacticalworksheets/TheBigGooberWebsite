@@ -427,3 +427,91 @@ html.halloween footer::before { content: "🎃 "; }
   .spooky-fx .bat, .spooky-fx .ghost, .spooky-fx .fog { animation: none; }
   .spooky-fx .ghost { display: none; }
 }
+
+/* ---------------------------------------------------------------------------
+   Christmas (December only; html.christmas is set by a script in <head>).
+   --------------------------------------------------------------------------- */
+html.christmas { --yellow: #ffd76a; --pink: #ff4d5e; --blue: #9fe3ff; --purple: #2fbf71; background: #050b14; }
+html.christmas body { background: transparent; }
+html.christmas body::before {
+  background:
+    radial-gradient(40% 35% at 20% 25%, rgba(220, 30, 60, 0.45), transparent 70%),
+    radial-gradient(35% 30% at 80% 20%, rgba(40, 170, 100, 0.4), transparent 70%),
+    radial-gradient(40% 35% at 70% 80%, rgba(120, 200, 255, 0.28), transparent 70%),
+    radial-gradient(35% 30% at 25% 85%, rgba(255, 215, 106, 0.28), transparent 70%);
+}
+html.christmas .logo span { color: #fff; text-shadow: 0 0 14px rgba(255, 80, 90, 0.8), 0 2px 0 #b3001b, 0 4px 0 #000; }
+html.christmas .hero-copy h1 {
+  background: repeating-linear-gradient(115deg, #fff 0 0.16em, #ff3b4f 0.16em 0.32em);
+  background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 5px 0 #000) drop-shadow(0 0 22px rgba(255, 60, 80, 0.45));
+  animation: candyCane 12s linear infinite;
+}
+@keyframes candyCane { to { background-position: -200% 0; } }
+html.christmas .goober-card { background: linear-gradient(160deg, #ffffff, #e3f6ff); box-shadow: 0 0 0 2px rgba(47, 191, 113, 0.8), 0 12px 30px rgba(0, 0, 0, 0.5); }
+html.christmas .goober-card:hover { box-shadow: 0 0 0 3px #ff3b4f, 0 0 30px rgba(255, 60, 80, 0.6), 0 18px 40px rgba(0, 0, 0, 0.55); }
+html.christmas .goober-card.hall-of-fame { background: linear-gradient(160deg, #fff6d6, #ffd76a); box-shadow: 0 0 0 3px #ffcf3f, 0 0 0 6px #000, 0 0 26px rgba(255, 196, 40, 0.75), 0 14px 34px rgba(0, 0, 0, 0.5); }
+html.christmas .feature-card { box-shadow: 0 0 0 3px #2fbf71, 0 0 0 7px #ff3b4f, 0 0 40px rgba(255, 60, 80, 0.45), 0 20px 50px rgba(0, 0, 0, 0.6); }
+html.christmas footer::before { content: "🎄 "; }
+html.christmas footer::after { content: " 🎁"; }
+
+/* Santa hat perched on the header logo. */
+.santa-hat {
+  position: absolute; top: -14px; left: 6px; width: 34px; height: 26px; rotate: -22deg; pointer-events: none;
+  background: linear-gradient(160deg, #ff4d5e, #c8102e); clip-path: polygon(0 100%, 100% 100%, 78% 0);
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.5));
+}
+.santa-hat::before { content: ""; position: absolute; left: -3px; right: -3px; bottom: 0; height: 8px; border-radius: 6px; background: #fff; }
+html.christmas .logo-mark { position: relative; }
+html.christmas .logo-mark::after {
+  content: ""; position: absolute; top: -22px; left: 28px; width: 11px; height: 11px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.4); pointer-events: none;
+}
+
+/* String of lights along the bottom of the sticky header. */
+.xmas-lights {
+  position: absolute; left: 28px; right: 28px; bottom: 2px; height: 18px; pointer-events: none;
+  display: flex; justify-content: space-between; align-items: flex-start;
+  background: radial-gradient(120% 22px at 50% -8px, transparent 70%, rgba(20, 60, 30, 0.9) 71% 76%, transparent 77%) 0 0 / calc(100% / 12) 18px repeat-x;
+}
+.xmas-lights i {
+  --c: #ff3b4f; width: 8px; height: 12px; margin-top: calc(4px + (var(--i) % 2) * 3px); border-radius: 50% 50% 45% 45%;
+  background: var(--c); box-shadow: 0 0 8px 2px var(--c); animation: bulbBlink 1.6s ease-in-out infinite; animation-delay: calc(var(--i) * -0.27s);
+}
+.xmas-lights i:nth-child(4n + 2) { --c: #2fe07f; }
+.xmas-lights i:nth-child(4n + 3) { --c: #ffd76a; }
+.xmas-lights i:nth-child(4n + 4) { --c: #59c8ff; }
+@keyframes bulbBlink { 50% { opacity: 0.35; box-shadow: 0 0 2px 0 var(--c); } }
+@media (max-width: 700px) { .xmas-lights i:nth-child(n + 13) { display: none; } }
+
+.xmas-banner {
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 18px; padding: 8px 14px; border-radius: 14px;
+  background: linear-gradient(90deg, rgba(220, 30, 60, 0.28), rgba(40, 170, 100, 0.28)); border: 2px dashed #ffd76a;
+  color: #fff3f3; font-weight: 800; text-decoration: none; box-shadow: 0 0 22px rgba(255, 60, 80, 0.3);
+}
+.xmas-banner b { color: #ff6b7a; }
+.xmas-banner .xmas-cta { color: #6dffaa; font-weight: 900; }
+.xmas-banner:hover { border-style: solid; border-color: #6dffaa; }
+
+.xmas-fx { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+.xmas-fx .flake {
+  position: absolute; top: -40px; left: var(--x); color: #fff; opacity: 0.85; font-size: calc(1.1rem * var(--s));
+  text-shadow: 0 0 6px rgba(200, 235, 255, 0.9); animation: snowFall var(--d) linear var(--delay) infinite;
+}
+@keyframes snowFall {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  50% { transform: translate(var(--sway), 55vh) rotate(180deg); }
+  100% { transform: translate(0, 110vh) rotate(360deg); }
+}
+.xmas-fx .drift {
+  position: absolute; left: -5%; right: -5%; bottom: -30px; height: 110px;
+  background:
+    radial-gradient(30% 70% at 10% 100%, rgba(255, 255, 255, 0.5), transparent 72%),
+    radial-gradient(35% 80% at 45% 100%, rgba(235, 248, 255, 0.42), transparent 72%),
+    radial-gradient(30% 70% at 85% 100%, rgba(255, 255, 255, 0.5), transparent 72%);
+  filter: blur(6px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .xmas-fx .flake { display: none; }
+  .xmas-lights i, html.christmas .hero-copy h1 { animation: none; }
+}
