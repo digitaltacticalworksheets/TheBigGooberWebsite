@@ -7,6 +7,13 @@
   <meta name="description" content="The most legendary Goobers ever drawn, inducted into the Goober Hall of Fame." />
   <link rel="icon" href="/assets/big-goober-logo.png" type="image/png" />
   <meta name="theme-color" content="#0b0612" />
+  <script>
+    // Christmas theme for all of December (the visitor's local date). ?christmas=1 previews it, ?christmas=0 turns it off.
+    (function () {
+      var force = new URLSearchParams(location.search).get("christmas");
+      if (force === "1" || (force !== "0" && new Date().getMonth() === 11)) document.documentElement.classList.add("christmas");
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Cinzel:wght@600;800&family=Nunito:wght@700;800;900&display=swap" />
@@ -134,7 +141,60 @@
       .spotlight .frame { padding: 14px; }
       .gallery-link { padding: 8px 12px; font-size: 0.9rem; }
     }
+    /* ---------------------------------------------------------------------------
+       Christmas (December only; html.christmas is set by a script in <head>).
+       --------------------------------------------------------------------------- */
+    html.christmas body {
+      background:
+        radial-gradient(120% 60% at 50% -10%, rgba(255, 200, 80, 0.16), transparent 60%),
+        radial-gradient(60% 40% at 0% 60%, rgba(30, 140, 80, 0.22), transparent 70%),
+        radial-gradient(60% 40% at 100% 40%, rgba(30, 140, 80, 0.2), transparent 70%),
+        repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.018) 0 2px, transparent 2px 46px),
+        linear-gradient(180deg, #2a070f 0%, #4a0b18 35%, #240611 70%, #06040a 100%);
+    }
+    html.christmas .dust.flake {
+      width: auto !important; height: auto !important; border-radius: 0; background: none; box-shadow: none;
+      color: #fff; font-size: var(--s, 14px); line-height: 1; text-shadow: 0 0 6px rgba(200, 235, 255, 0.9);
+      top: -20px; bottom: auto; animation-name: snow;
+    }
+    @keyframes snow { 0% { transform: translate(0, 0) rotate(0); opacity: 0; } 8% { opacity: 0.9; } 100% { transform: translate(var(--sway, 20px), 108vh) rotate(360deg); opacity: 0.8; } }
+    html.christmas .snowbank {
+      position: absolute; left: -5%; right: -5%; bottom: -30px; height: 100px; filter: blur(6px);
+      background:
+        radial-gradient(30% 70% at 10% 100%, rgba(255, 255, 255, 0.4), transparent 72%),
+        radial-gradient(35% 80% at 50% 100%, rgba(235, 248, 255, 0.32), transparent 72%),
+        radial-gradient(30% 70% at 88% 100%, rgba(255, 255, 255, 0.4), transparent 72%);
+    }
+    .xmas-lights {
+      position: relative; height: 20px; max-width: 640px; margin: 18px auto 0;
+      display: flex; justify-content: space-between; align-items: flex-start;
+      background: radial-gradient(120% 22px at 50% -8px, transparent 70%, rgba(20, 70, 35, 0.95) 71% 76%, transparent 77%) 0 0 / calc(100% / 8) 18px repeat-x;
+    }
+    .xmas-lights i {
+      --c: #ff3b4f; width: 8px; height: 12px; margin-top: calc(4px + (var(--i) % 2) * 3px); border-radius: 50% 50% 45% 45%;
+      background: var(--c); box-shadow: 0 0 8px 2px var(--c); animation: bulbBlink 1.6s ease-in-out infinite; animation-delay: calc(var(--i) * -0.27s);
+    }
+    .xmas-lights i:nth-child(4n + 2) { --c: #2fe07f; }
+    .xmas-lights i:nth-child(4n + 3) { --c: #ffd84d; }
+    .xmas-lights i:nth-child(4n + 4) { --c: #59c8ff; }
+    @keyframes bulbBlink { 50% { opacity: 0.35; box-shadow: 0 0 2px 0 var(--c); } }
+    .xmas-greeting { margin: 14px auto 0; font-family: "Cinzel", serif; font-weight: 800; letter-spacing: 0.18em; color: #ff8a96; text-shadow: 0 0 14px rgba(255, 60, 80, 0.55); font-size: clamp(0.8rem, 2.4vw, 1rem); }
+    html.christmas .kicker { color: #ff8a96; text-shadow: 0 0 12px rgba(255, 60, 80, 0.5); }
+    html.christmas .mat { position: relative; }
+    html.christmas .mat::after {
+      content: "🎀"; position: absolute; top: -34px; left: 50%; transform: translateX(-50%); font-size: 2.2rem;
+      filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.5)); pointer-events: none;
+    }
+    html.christmas .spotlight .mat::after { top: -42px; font-size: 2.8rem; }
+    html.christmas .plaque { border-color: #6b0f1a; }
+    html.christmas .plaque .date::before { content: "🎄 "; }
+    html.christmas .pedestal::before { background: linear-gradient(180deg, #ffffff, #e6f4ff); box-shadow: 0 3px 6px rgba(0, 0, 0, 0.35), 0 -4px 10px rgba(255, 255, 255, 0.5); top: -14px; height: 16px; border-radius: 10px 10px 4px 4px; }
+    html.christmas footer::before { content: "🎄 "; }
+    html.christmas footer::after { content: " 🎁"; }
+    @media (max-width: 560px) { .xmas-lights i:nth-child(n + 11) { display: none; } }
+
     @media (prefers-reduced-motion: reduce) {
+      .xmas-lights i { animation: none; }
       .beam, .dust, .title h1, .spotlight .frame { animation: none !important; }
       .dust { display: none; }
     }
@@ -186,9 +246,33 @@
       </${tag}>`;
     }
 
+    const christmas = document.documentElement.classList.contains("christmas");
+
+    // December: lights under the title, a holiday greeting, a snowbank, and snow instead of gold dust.
+    function decorateForChristmas() {
+      if (!christmas) return;
+      const sub = document.querySelector(".title p.sub");
+      sub.insertAdjacentHTML("afterend", `<div class="xmas-greeting">🎄 SEASON'S GREETINGS FROM THE HALL 🎄</div><div class="xmas-lights" aria-hidden="true">${Array.from({ length: 16 }, (_, i) => `<i style="--i:${i}"></i>`).join("")}</div>`);
+      document.querySelector(".stage-fx").insertAdjacentHTML("beforeend", `<div class="snowbank"></div>`);
+    }
+
     function sprinkleDust() {
       if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
       const fx = document.querySelector(".stage-fx");
+      if (christmas) {
+        for (let i = 0; i < 32; i++) {
+          const f = document.createElement("span");
+          f.className = "dust flake";
+          f.textContent = i % 3 ? "❄" : "•";
+          f.style.left = `${Math.random() * 100}vw`;
+          f.style.animationDuration = `${9 + Math.random() * 10}s`;
+          f.style.animationDelay = `${-Math.random() * 18}s`;
+          f.style.setProperty("--s", `${10 + Math.random() * 12}px`);
+          f.style.setProperty("--sway", `${(Math.random() - 0.5) * 80}px`);
+          fx.appendChild(f);
+        }
+        return;
+      }
       for (let i = 0; i < 26; i++) {
         const d = document.createElement("span");
         d.className = "dust";
@@ -242,6 +326,7 @@
     lightbox.addEventListener("click", e => { if (e.target === lightbox || e.target.closest(".close")) closeLightbox(); });
     addEventListener("keydown", e => { if (e.key === "Escape" && !lightbox.hidden) closeLightbox(); });
 
+    decorateForChristmas();
     sprinkleDust();
     load();
   </script>
