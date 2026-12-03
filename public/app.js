@@ -45,6 +45,64 @@ function initializeHalloween() {
 
 initializeHalloween();
 
+// December only (the <head> script adds the class): snowfall, string lights, snowdrifts, and a countdown banner.
+function initializeChristmas() {
+  if (!document.documentElement.classList.contains("christmas") || document.querySelector(".xmas-fx")) return;
+  const fx = document.createElement("div");
+  fx.className = "xmas-fx";
+  fx.setAttribute("aria-hidden", "true");
+  const flakes = Array.from({ length: 36 }, (_, i) => {
+    const x = (i * 37) % 100;
+    const size = 0.6 + ((i * 7) % 10) / 10;
+    const d = 9 + ((i * 13) % 12);
+    const sway = ((i % 2) ? 1 : -1) * (2 + (i % 5));
+    return `<span class="flake" style="--x:${x}vw;--s:${size.toFixed(2)};--d:${d}s;--delay:${-((i * 5.3) % d).toFixed(1)}s;--sway:${sway}vw">${i % 3 ? "❄" : "•"}</span>`;
+  }).join("");
+  const bulbs = Array.from({ length: 24 }, (_, i) => `<i style="--i:${i}"></i>`).join("");
+  fx.innerHTML = `${flakes}<div class="drift"></div>`;
+  document.body.prepend(fx);
+
+  const header = document.querySelector("header");
+  if (header && !header.querySelector(".xmas-lights")) {
+    const lights = document.createElement("div");
+    lights.className = "xmas-lights";
+    lights.setAttribute("aria-hidden", "true");
+    lights.innerHTML = bulbs;
+    header.appendChild(lights);
+  }
+
+  const hero = document.querySelector(".hero-copy");
+  if (hero && !document.querySelector(".xmas-banner")) {
+    const banner = document.createElement("a");
+    banner.className = "xmas-banner";
+    banner.href = "#goobers";
+    banner.innerHTML = `🎄 <b>Merry Goob-mas!</b> <span class="xmas-countdown">${christmasCountdownText()}</span> <span class="xmas-cta">See the holiday Goobers →</span>`;
+    banner.addEventListener("click", () => document.querySelector('.filter-btn[data-filter="holiday"]')?.click());
+    hero.prepend(banner);
+  }
+
+  const logo = document.querySelector(".logo-mark");
+  if (logo && !logo.querySelector(".santa-hat")) {
+    const hat = document.createElement("span");
+    hat.className = "santa-hat";
+    hat.setAttribute("aria-hidden", "true");
+    logo.appendChild(hat);
+  }
+}
+
+function christmasCountdownText() {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const christmas = new Date(now.getFullYear(), 11, 25);
+  const days = Math.round((christmas - today) / 86400000);
+  if (days > 1) return `${days} sleeps until Christmas.`;
+  if (days === 1) return "Christmas Eve! One more sleep.";
+  if (days === 0) return "It's Christmas! Go open your loaves.";
+  return "Happy holidays from every Goober.";
+}
+
+initializeChristmas();
+
 const filterButtons = document.querySelectorAll(".filter-btn");
 const gooberGrid = document.getElementById("gooberGrid");
 const uploadForm = document.getElementById("gooberUploadForm");
