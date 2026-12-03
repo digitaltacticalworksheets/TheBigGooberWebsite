@@ -13,6 +13,7 @@ import { sfx, setSoundEnabled, buzz } from "./sound.js";
 import { prepareDrawing } from "./image.js";
 import { friendsApi, startPresence, stopPresence, setPresence, STATUS_LABEL } from "./friends.js";
 import { watchForUpdates } from "./updates.js";
+import { startChristmasFx, christmasLightsHTML, christmasBannerHTML } from "./christmas.js";
 import { trophyProgress, trophySummary, newTrophyTiers, TIER_NAMES, TIER_MEDALS } from "./trophies.js";
 
 const app = document.getElementById("app");
@@ -153,8 +154,10 @@ function renderHome() {
       <img src="/assets/original-goober.jpg" alt="">
       <h1>Goober Cards<small>Collect Goobers. Farm aura. Bonk your friends.</small></h1>
     </div>
+    ${christmasBannerHTML()}
     ${account.currentUser() || !store.hasProgress() ? "" : `<button class="save-nudge" data-save-nudge>☁️ <b>Don't lose your cards.</b> Make a free account to save them. <span>Sign up →</span></button>`}
     <section class="home-hero">
+      ${christmasLightsHTML()}
       <div>
         <h2>Lock in, ${esc(p.name || "Goober Fan")}.</h2>
         <p>${p.stats.wins} wins · ${p.stats.losses} losses${account.currentUser() && p.rank?.wins + p.rank?.losses > 0 ? ` · ${rankLabel(p.rank.rp)}` : ""}${p.stats.streak > 1 ? ` · 🔥 ${p.stats.streak} win streak. You're cooking.` : ""}</p>
@@ -1543,6 +1546,7 @@ let updates = null;
 const safeToReload = () => !match && !online && !searching && !document.querySelector(".modal, .opening") && location.hash.replace(/^#/, "").split("/")[0] !== "draw";
 
 function boot() {
+  startChristmasFx();
   updates = watchForUpdates({ canReload: safeToReload });
   const params = new URLSearchParams(location.search);
   const room = params.get("room");
