@@ -162,13 +162,22 @@ export function buyPack(p, type) {
   return { ok: true };
 }
 
+// Chance (in %) of each rarity for one card slot. The pack screen's odds list reads
+// this too, so what players are told is always what the roll uses.
+export function rarityOdds(def) {
+  const legendary = 2.5;
+  const epic = def.epicBoost ? 12 : 7;
+  const rare = 30 - legendary - epic;
+  return { legendary, epic, rare, common: 100 - legendary - epic - rare };
+}
+
 function rollRarity(rng, guaranteeRare, def, forceLegendary) {
   if (forceLegendary) return "legendary";
+  const odds = rarityOdds(def);
   const r = rng() * 100;
-  const epicOdds = def.epicBoost ? 12 : 7;
-  if (r < 2.5) return "legendary";
-  if (r < 2.5 + epicOdds) return "epic";
-  if (r < 30 || guaranteeRare) return "rare";
+  if (r < odds.legendary) return "legendary";
+  if (r < odds.legendary + odds.epic) return "epic";
+  if (r < odds.legendary + odds.epic + odds.rare || guaranteeRare) return "rare";
   return "common";
 }
 

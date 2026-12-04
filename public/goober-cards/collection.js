@@ -6,7 +6,7 @@ import * as econ from "./economy.js";
 
 const STORAGE_KEY = "gooberCardsProfile.v2";
 
-export const { PACKS, RECYCLE_VALUE, CRAFT_COST, PITY_LIMIT } = econ;
+export const { PACKS, RECYCLE_VALUE, CRAFT_COST, PITY_LIMIT, rarityOdds } = econ;
 export const MAX_DECKS = 6;
 
 const today = () => econ.localDay();

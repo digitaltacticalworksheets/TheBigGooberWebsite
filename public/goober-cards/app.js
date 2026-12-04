@@ -1180,6 +1180,7 @@ function renderPacks() {
           <div class="row">
             <button class="btn ${n ? "primary" : ""}" data-open="${pack.id}" ${n && !locked ? "" : "disabled"}>Open${n ? ` (${n})` : ""}</button>
             <button class="btn small" data-buy="${pack.id}" ${locked ? "disabled" : ""}>${COIN}${pack.price}</button>
+            <button class="btn small ghost" data-odds="${pack.id}" aria-label="${esc(pack.name)} odds">📊 Odds</button>
           </div>
           ${locked ? `<p>Needs more uploaded Goobers first!</p>` : ""}
         </div></div>`;
@@ -1196,14 +1197,37 @@ function renderPacks() {
     renderPacks();
   });
   $$("[data-open]", app).forEach(b => b.onclick = () => openPackFlow(b.dataset.open));
+  $$("[data-odds]", app).forEach(b => b.onclick = () => showPackOdds(b.dataset.odds));
+}
+
+// What's in a pack: the chance of each rarity per card, shinies, and the guarantees.
+function showPackOdds(type) {
+  const pack = store.PACKS[type];
+  const odds = store.rarityOdds(pack);
+  const pct = n => `${Number.isInteger(n) ? n : n.toFixed(1)}%`;
+  const rows = RARITIES.slice().reverse().map(r => `<li class="odds-row ${r}">
+      <span class="gem"></span><b>${RARITY_LABEL[r]}</b>
+      <span class="odds-bar"><i style="width:${Math.max(odds[r], 1.5)}%"></i></span><em>${pct(odds[r])}</em></li>`).join("");
+  const pityLeft = store.PITY_LIMIT - profile().pity;
+  modal(`<h2>📊 ${esc(pack.name)} odds</h2>
+    <p class="muted">Chance for each of the ${pack.size} cards in the pack:</p>
+    <ul class="odds-list">${rows}</ul>
+    <ul class="odds-notes">
+      <li>✨ <b>Shiny:</b> ${pct(pack.shinyChance * 100)} per card (${pct((pack.shinyChance + 0.1) * 100)} for Legendaries)</li>
+      <li>🎯 <b>At least one Rare or better</b> in every pack</li>
+      <li>🌟 <b>Legendary guaranteed</b> if you go ${store.PITY_LIMIT} packs without one (${pityLeft} pack${pityLeft === 1 ? "" : "s"} to go)</li>
+      ${pack.onlyGoobers ? "<li>🖼️ Only uploaded Goobers: no spells</li>" : ""}
+    </ul>
+    <div class="actions"><button class="btn primary" data-close>Got it</button></div>`, { className: "odds-sheet" });
 }
 
 function openPackFlow(type) {
   const pack = store.PACKS[type];
   const el = document.createElement("div");
   el.className = "opening";
-  el.innerHTML = `<div class="title">${esc(pack.name)}</div><div class="stage"><div class="rays"></div><div class="pack-art" style="--pc:${pack.color}"><img src="/assets/original-goober.jpg" alt=""><div class="label">Tap to rip</div></div></div><div class="actions"></div>`;
+  el.innerHTML = `<div class="title">${esc(pack.name)}</div><div class="stage"><div class="rays"></div><div class="pack-art" style="--pc:${pack.color}"><img src="/assets/original-goober.jpg" alt=""><div class="label">Tap to rip</div></div></div><div class="actions"><button class="btn small ghost" data-odds>📊 Odds</button></div>`;
   document.body.appendChild(el);
+  $("[data-odds]", el).onclick = () => showPackOdds(type);
   document.body.style.overflow = "hidden";
   const art = $(".pack-art", el);
   let opened = false;
