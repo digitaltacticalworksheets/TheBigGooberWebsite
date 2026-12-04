@@ -1169,3 +1169,14 @@ html.christmas .battle .table { box-shadow: inset 0 0 50px rgba(0, 0, 0, 0.6), i
   .xmas-fx .flake { display: none; }
   .xmas-lights i { animation: none; }
 }
+
+/* Pack odds sheet */
+.odds-list { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 8px; }
+.odds-row { --rc: var(--common); display: grid; grid-template-columns: auto 6.5em 1fr 3.6em; align-items: center; gap: 10px; font-weight: 800; }
+.odds-row.rare { --rc: var(--rare); } .odds-row.epic { --rc: var(--epic); } .odds-row.legendary { --rc: var(--legendary); }
+.odds-row .gem { width: 14px; height: 14px; rotate: 45deg; border-radius: 3px; background: var(--rc); border: 2px solid var(--ink); }
+.odds-row b { font-family: var(--display); font-weight: 400; font-size: 1.15rem; letter-spacing: 0.02em; text-transform: uppercase; }
+.odds-row .odds-bar { height: 12px; border-radius: 99px; background: rgba(0, 0, 0, 0.12); overflow: hidden; }
+.odds-row .odds-bar i { display: block; height: 100%; border-radius: inherit; background: var(--rc); }
+.odds-row em { font-style: normal; font-family: var(--display); font-size: 1.2rem; text-align: right; }
+.odds-notes { margin: 12px 0; padding-left: 0; list-style: none; display: grid; gap: 6px; font-weight: 700; font-size: 0.95rem; }
