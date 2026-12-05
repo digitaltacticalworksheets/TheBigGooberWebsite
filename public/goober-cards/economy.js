@@ -43,7 +43,7 @@ export function freshProfile() {
     decks: [],
     activeDeck: null,
     pity: 0,
-    stats: { wins: 0, losses: 0, packsOpened: 0, shinies: 0, streak: 0, bestStreak: 0, bossWins: 0, onlineWins: 0 },
+    stats: { wins: 0, losses: 0, packsOpened: 0, shinies: 0, streak: 0, bestStreak: 0, bossWins: 0, onlineWins: 0, trades: 0 },
     trophiesSeen: {},
     showcase: [],
     tutorialDone: false,

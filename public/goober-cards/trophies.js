@@ -24,6 +24,7 @@ export const TROPHIES = [
   } },
   { id: "legends", icon: "👑", name: "Legend Haver", goal: n => `Own ${n} different Legendar${n === 1 ? "y" : "ies"}`, goals: [1, 5, 15], value: (p, catalog) => owned(p).filter(id => catalog?.[id]?.rarity === "legendary").length },
   { id: "artist", icon: "✏️", name: "Certified Artist", goal: n => `Upload ${n} Goober${n === 1 ? "" : "s"}`, goals: [1, 5, 20], value: p => p.creations.length },
+  { id: "trader", icon: "🤝", name: "Deal Maker", goal: n => `Complete ${n} trade${n === 1 ? "" : "s"} with friends`, goals: [1, 10, 50], value: p => p.stats.trades },
   { id: "squad", icon: "👥", name: "Squad Up", goal: n => `Have ${n} friend${n === 1 ? "" : "s"}`, goals: [1, 5, 20], value: p => p.friends.length },
   { id: "decks", icon: "🃏", name: "Deck Architect", goal: n => `Build ${n} deck${n === 1 ? "" : "s"}`, goals: [1, 3, 6], value: p => p.decks.length },
   { id: "homework", icon: "🎓", name: "Did the Homework", goal: () => "Finish the tutorial", goals: [1], value: p => (p.tutorialDone ? 1 : 0) }
