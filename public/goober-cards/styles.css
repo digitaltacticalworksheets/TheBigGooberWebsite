@@ -1180,3 +1180,29 @@ html.christmas .battle .table { box-shadow: inset 0 0 50px rgba(0, 0, 0, 0.6), i
 .odds-row .odds-bar i { display: block; height: 100%; border-radius: inherit; background: var(--rc); }
 .odds-row em { font-style: normal; font-family: var(--display); font-size: 1.2rem; text-align: right; }
 .odds-notes { margin: 12px 0; padding-left: 0; list-style: none; display: grid; gap: 6px; font-weight: 700; font-size: 0.95rem; }
+
+/* Showing off trophies online */
+.show-off { display: flex; align-items: center; gap: 14px; padding: 12px 16px; margin-bottom: 14px; border-radius: 18px; background: rgba(255, 255, 255, 0.06); border: 2px dashed rgba(255, 207, 90, 0.55); }
+.show-off b { display: block; font-family: var(--display); font-weight: 400; font-size: 1.2rem; letter-spacing: 0.03em; text-transform: uppercase; color: #ffcf5a; }
+.show-off small { color: var(--muted); font-weight: 700; }
+.show-off-slots { display: flex; gap: 6px; flex: none; }
+.show-off-slots .slot { position: relative; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-size: 1.4rem; background: rgba(0, 0, 0, 0.35); border: 2px solid rgba(255, 255, 255, 0.15); }
+.show-off-slots .slot em { position: absolute; right: -5px; bottom: -5px; font-style: normal; font-size: 0.85rem; }
+.show-off-slots .slot.empty { color: var(--muted); font-weight: 900; font-size: 1.1rem; border-style: dashed; }
+.show-off-slots .slot.tier-1 { border-color: #c98a4b; } .show-off-slots .slot.tier-2 { border-color: #cfd6e0; } .show-off-slots .slot.tier-3 { border-color: #ffcf5a; box-shadow: 0 0 10px rgba(255, 207, 90, 0.7); }
+.trophy-body b { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.show-off-btn { flex: none; padding: 2px 8px; border-radius: 99px; font-size: 0.72rem; font-weight: 900; color: var(--muted); background: rgba(0, 0, 0, 0.3); border: 1px solid rgba(255, 255, 255, 0.25); }
+.trophy.picked { outline: 2px solid #ffcf5a; outline-offset: 2px; }
+.trophy.picked .show-off-btn { color: #2a1b00; background: #ffcf5a; border-color: #ffcf5a; }
+
+.trophy-chip {
+  flex: none; display: inline-flex; align-items: center; gap: 2px; padding: 3px 8px; border-radius: 99px; font-size: 0.95rem; line-height: 1.2;
+  background: rgba(0, 0, 0, 0.4); border: 2px solid rgba(255, 207, 90, 0.7); color: #fff; box-shadow: 0 0 10px rgba(255, 207, 90, 0.35);
+}
+.trophy-chip i { font-style: normal; }
+.trophy-chip i.t1 { filter: drop-shadow(0 0 2px #c98a4b); } .trophy-chip i.t3 { filter: drop-shadow(0 0 4px #ffcf5a); }
+.trophy-chip b { margin-left: 3px; font-family: var(--display); font-weight: 400; font-size: 0.85rem; color: #ffcf5a; }
+@media (max-width: 520px) { .trophy-chip { padding: 2px 6px; font-size: 0.85rem; } .trophy-chip b { display: none; } }
+.seat-trophies { margin-left: 8px; padding: 1px 8px; border-radius: 99px; font-size: 0.9rem; font-weight: 900; background: rgba(0, 0, 0, 0.3); border: 1px solid rgba(255, 207, 90, 0.6); color: #ffcf5a; }
+.trophy-case { display: grid; gap: 8px; margin: 10px 0; }
+.trophy-case-medals { display: flex; flex-wrap: wrap; gap: 12px; font-weight: 900; font-size: 1.05rem; }

@@ -1,6 +1,7 @@
 import { buildCatalog, validateDeck, cardFromGoober, heroPowerOf } from "../public/goober-cards/cards.js";
 import { createGame, applyAction, viewFor, eventsFor } from "../public/goober-cards/engine.js";
 import * as econ from "../public/goober-cards/economy.js";
+import { showcaseFor } from "../public/goober-cards/trophies.js";
 import { routeLab, isLabPath, readCookie, adminCookie, clearAdminCookie, ADMIN_COOKIE, LabRoom } from "../lab/server.js";
 
 export { LabRoom };
@@ -93,7 +94,13 @@ export class CardBattleRoom {
     if (seat >= 0) {
       const prev = this.room.seats[seat];
       const displayName = account ? account.username : name;
-      this.room.seats[seat] = { ...(prev || { deck: null }), token, name: displayName, hero, connected: true, userId: account?.id || prev?.userId || null };
+      // Logged-in players show off trophies worked out from their saved profile (guests have none to prove).
+      let trophies = null;
+      if (account) {
+        try { trophies = showcaseFor(await loadProfile(this.env, account.id), await this.getCatalog()); }
+        catch (error) { console.error(error); }
+      }
+      this.room.seats[seat] = { ...(prev || { deck: null }), token, name: displayName, hero, connected: true, userId: account?.id || prev?.userId || null, trophies };
       if (this.room.game) this.room.game.players[seat].name = displayName;
     }
 
@@ -315,7 +322,7 @@ export class CardBattleRoom {
       seats: this.room.seats.map(s => {
         if (!s) return null;
         const rp = s.userId && this.room.ranked ? this.room.ranked.ranks[s.userId] : undefined;
-        return { name: s.name, hero: s.hero || "", connected: s.connected, ready: Boolean(s.deck), ...(rp !== undefined && rp !== null ? { tier: econ.tierFor(rp).id } : {}) };
+        return { name: s.name, hero: s.hero || "", connected: s.connected, ready: Boolean(s.deck), ...(rp !== undefined && rp !== null ? { tier: econ.tierFor(rp).id } : {}), ...(s.trophies ? { trophies: s.trophies } : {}) };
       })
     };
   }

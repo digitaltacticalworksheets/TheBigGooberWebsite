@@ -58,3 +58,36 @@ export function newTrophyTiers(p, catalog) {
   }
   return fresh;
 }
+
+// ---------------------------------------------------------------- showing off
+// Players pick up to SHOWCASE_SIZE earned trophies (p.showcase) to show other players
+// online; any empty slots are filled with their best other trophies. The game server
+// works this out from the saved profile, so nobody can show off trophies they haven't earned.
+export const SHOWCASE_SIZE = 3;
+const TROPHY_BY_ID = Object.fromEntries(TROPHIES.map(t => [t.id, t]));
+
+export function showcaseFor(p, catalog) {
+  const list = trophyProgress(p, catalog).filter(t => t.tier > 0);
+  const byId = Object.fromEntries(list.map(t => [t.id, t]));
+  const picked = (Array.isArray(p.showcase) ? p.showcase : []).filter(id => byId[id]);
+  const chosen = [...new Set(picked)].slice(0, SHOWCASE_SIZE);
+  const rest = list.filter(t => !chosen.includes(t.id)).sort((a, b) => b.tier - a.tier);
+  const featured = [...chosen.map(id => byId[id]), ...rest].slice(0, SHOWCASE_SIZE).map(t => ({ id: t.id, tier: t.tier }));
+  const sum = trophySummary(trophyProgress(p, catalog));
+  return { featured, gold: sum.gold, silver: sum.silver, bronze: sum.bronze, score: sum.score, max: sum.max };
+}
+
+// The trophy behind a showcase entry ({ id, tier }), or null for an unknown id.
+export function showcaseTrophy(entry) {
+  const t = TROPHY_BY_ID[entry?.id];
+  const tier = Math.max(1, Math.min(3, Math.floor(Number(entry?.tier) || 0)));
+  return t ? { ...t, tier, medal: TIER_MEDALS[tier], tierName: TIER_NAMES[tier] } : null;
+}
+
+// Clean up a showcase sent over the network before showing it.
+export function readShowcase(raw) {
+  if (!raw || typeof raw !== "object" || !Array.isArray(raw.featured)) return null;
+  const n = v => Math.max(0, Math.floor(Number(v) || 0));
+  const featured = raw.featured.slice(0, SHOWCASE_SIZE).map(showcaseTrophy).filter(Boolean);
+  return { featured, gold: n(raw.gold), silver: n(raw.silver), bronze: n(raw.bronze), score: n(raw.score), max: n(raw.max) };
+}

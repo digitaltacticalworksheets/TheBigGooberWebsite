@@ -4,8 +4,24 @@ import { chooseAiAction } from "./ai.js";
 import { heroPowerOf, KEYWORDS, STATUS, CATEGORY_STYLE } from "./cards.js";
 import { $, esc, sleep, cardHTML, cardBackHTML, artHTML, modal, confirmDialog, keywordGlossary, onLongPress, toast, creatorLine } from "./ui.js";
 import { sfx, buzz } from "./sound.js";
+import { readShowcase } from "./trophies.js";
 
 export const EMOTES = { hello: "Sup 👋", wow: "W 🔥", oops: "L 😭", thanks: "💀💀💀", woof: "Skill issue 🤡", gg: "GG 🤝" };
+
+// A player's showcased trophies, as a pop-up. `showcase` comes from readShowcase().
+export function showTrophyCase(name, showcase) {
+  if (!showcase) return;
+  modal(`<h2>🏆 ${esc(name)}'s trophies</h2>
+    <div class="trophy-case-medals"><span>🥇 ${showcase.gold}</span><span>🥈 ${showcase.silver}</span><span>🥉 ${showcase.bronze}</span><span class="muted">${showcase.score}/${showcase.max} points</span></div>
+    ${showcase.featured.length ? `<div class="trophy-case">${showcase.featured.map(t => `<div class="trophy tier-${t.tier}">
+        <div class="trophy-icon"><span>${t.icon}</span><em>${t.medal}</em></div>
+        <div class="trophy-body"><b>${esc(t.name)}</b><small>${t.tierName}${t.goals.length > 1 ? ` · ${esc(t.goal(t.goals[t.tier - 1]))}` : ""}</small></div>
+      </div>`).join("")}</div>` : `<p class="muted">No trophies yet. Everyone starts somewhere.</p>`}
+    <div class="actions"><button class="btn primary" data-close>Nice</button></div>`, { className: "trophy-case-sheet" });
+}
+
+// The little chip on a hero bar: up to three trophy icons.
+const trophyChipHTML = showcase => showcase ? `${showcase.featured.map(t => `<i class="t${t.tier}">${t.icon}</i>`).join("") || "🏆"}<b>${showcase.gold ? `🥇${showcase.gold}` : showcase.score}</b>` : "";
 
 const TRIGGER_ICON = { battlecry: "", lastBark: "☠️", endTurn: "⏳" };
 
@@ -42,6 +58,7 @@ export class Battle {
       <div class="hero-bar opp opp-bar">
         <div class="hero opp" data-uid="h${this.opp}" style="background-image:url('${esc(this.opts.heroArt?.[1] || "/assets/spider-goober.jpg")}')"><div class="hp"></div><div class="armor" hidden></div></div>
         <div class="hero-info"><div class="nm"></div><div class="mana"></div></div>
+        <button class="trophy-chip" data-trophies="opp" hidden></button>
         <div class="spacer"></div>
         <div class="opp-hand"></div>
         <div class="deck-count" title="Cards left in deck"></div>
@@ -53,6 +70,7 @@ export class Battle {
       <div class="hero-bar my-bar">
         <div class="hero me" data-uid="h${this.me}" style="background-image:url('${esc(this.opts.heroArt?.[0] || "/assets/original-goober.jpg")}')"><div class="hp"></div><div class="armor" hidden></div></div>
         <div class="hero-info"><div class="nm"></div><div class="mana"></div></div>
+        <button class="trophy-chip" data-trophies="me" hidden></button>
         <div class="spacer"></div>
         ${this.spectator ? `<div class="opp-hand my-hand-backs"></div>` : ""}
         <button class="power" data-power aria-label="Hero power"><span class="pc"></span><span class="pi"></span></button>
@@ -88,6 +106,14 @@ export class Battle {
     this.el.end.addEventListener("click", () => this.endTurn());
     this.el.power.addEventListener("click", () => this.selectPower());
     $("[data-menu]", root).addEventListener("click", () => this.openMenu());
+    this.trophies = [null, null];
+    root.querySelectorAll("[data-trophies]").forEach(chip => {
+      chip.addEventListener("pointerdown", e => e.stopPropagation());
+      chip.addEventListener("click", () => {
+        const seat = chip.dataset.trophies === "me" ? this.me : this.opp;
+        showTrophyCase(this.state?.players[seat]?.name || "Player", this.trophies[seat]);
+      });
+    });
     root.addEventListener("pointerdown", e => this.onDown(e));
     this.onMoveBound = e => this.onMove(e);
     this.onUpBound = e => this.onUp(e);
@@ -113,6 +139,19 @@ export class Battle {
     this.tip.remove();
     this.mulliganEl?.remove();
     document.querySelectorAll(".reveal, .banner, .float-num, .bubble, .emote-menu").forEach(el => el.remove());
+  }
+
+  // Online: each seat's trophy showcase from the room (null for guests and bots).
+  setTrophies(bySeat = []) {
+    if (this.destroyed) return;
+    for (const [seat, key] of [[this.me, "me"], [this.opp, "opp"]]) {
+      const showcase = readShowcase(bySeat[seat]);
+      this.trophies[seat] = showcase;
+      const chip = $(`[data-trophies="${key}"]`, this.root);
+      chip.hidden = !showcase;
+      chip.innerHTML = trophyChipHTML(showcase);
+      chip.setAttribute("aria-label", showcase ? `See ${key === "me" ? "your" : "their"} trophies` : "");
+    }
   }
 
   // Queue a new state (+ events to animate). Returns when it's on screen.
