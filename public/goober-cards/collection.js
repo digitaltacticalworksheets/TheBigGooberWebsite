@@ -1,7 +1,7 @@
 // Player profile: coins, card collection, packs, and decks, cached on this device.
 // Guests' economy runs here; logged-in players' economy runs on the server
 // (see account.js), which sends back the updated profile.
-import { MAX_COPIES, DECK_SIZE, autoDeck, validateDeck } from "./cards.js";
+import { MAX_COPIES, DECK_SIZE, autoDeck, toppedUpDeck, validateDeck } from "./cards.js";
 import * as econ from "./economy.js";
 
 const STORAGE_KEY = "gooberCardsProfile.v2";
@@ -177,7 +177,11 @@ export function playableDeck(catalog) {
       deck.curve2 = true;
       saveProfile();
     } else {
-      deck = { id: "auto", name: "Loaner Deck", cards: autoDeck(catalog) };
+      // Not enough cards yet (packs still unopened): everything they own plus borrowed Commons.
+      const topped = toppedUpDeck(catalog, ownedCounts());
+      deck = validateDeck(catalog, topped).ok
+        ? { id: "auto", name: "Starter Deck", cards: topped }
+        : { id: "auto", name: "Loaner Deck", cards: autoDeck(catalog) };
     }
   }
   const shinyLeft = {};

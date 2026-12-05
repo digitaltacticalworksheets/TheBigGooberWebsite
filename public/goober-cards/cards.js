@@ -329,6 +329,42 @@ export function validateDeck(catalog, deckIds) {
 // Target number of cards at each cost (7 = 7+), so decks always have early plays.
 export const CURVE_TARGET = { 1: 3, 2: 5, 3: 4, 4: 3, 5: 2, 6: 2, 7: 1 };
 
+// New players own fewer cards than a deck needs until they open their packs. They may fill
+// the gap with Commons they don't own: one borrowed Common per missing card. The game
+// server checks decks against this, so borrowing can't bring in anything better.
+export function usableCards(catalog, ownedCounts) {
+  let n = 0;
+  for (const card of Object.values(catalog)) if (!card.token) n += Math.min(ownedCounts[card.id] || 0, MAX_COPIES[card.rarity]);
+  return n;
+}
+export const borrowAllowance = (catalog, ownedCounts) => Math.max(0, DECK_SIZE - usableCards(catalog, ownedCounts));
+
+// Every card the player can use, topped up to a full deck with borrowed Commons,
+// picked to fill the gaps in the mana curve first.
+export function toppedUpDeck(catalog, ownedCounts, rng = Math.random) {
+  const mine = autoDeck(catalog, ownedCounts, rng);
+  const need = DECK_SIZE - mine.length;
+  if (need <= 0) return mine;
+  const have = {};
+  for (const id of mine) have[id] = (have[id] || 0) + 1;
+  const spare = {};
+  for (const card of Object.values(catalog)) if (!card.token && card.rarity === "common") spare[card.id] = MAX_COPIES.common - (have[card.id] || 0);
+  const left = autoDeck(catalog, spare, rng);
+  const bucket = card => Math.min(7, Math.max(1, card.cost));
+  const short = { ...CURVE_TARGET };
+  for (const id of mine) short[bucket(catalog[id])] -= 1;
+  const borrowed = [];
+  for (const [cost, want] of Object.entries(short)) {
+    for (let k = 0; k < want && borrowed.length < need; k++) {
+      const i = left.findIndex(id => bucket(catalog[id]) === Number(cost));
+      if (i < 0) break;
+      borrowed.push(left.splice(i, 1)[0]);
+    }
+  }
+  while (borrowed.length < need && left.length) borrowed.push(left.shift());
+  return [...mine, ...borrowed].sort((a, b) => catalog[a].cost - catalog[b].cost || catalog[a].name.localeCompare(catalog[b].name));
+}
+
 // A sensible deck from whatever the catalog has (used for AI opponents and starter decks).
 export function autoDeck(catalog, ownedCounts = null, rng = Math.random) {
   const pool = [];
