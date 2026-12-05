@@ -45,6 +45,7 @@ export function freshProfile() {
     pity: 0,
     stats: { wins: 0, losses: 0, packsOpened: 0, shinies: 0, streak: 0, bestStreak: 0, bossWins: 0, onlineWins: 0 },
     trophiesSeen: {},
+    showcase: [],
     tutorialDone: false,
     lastDaily: "",
     lastWinDay: "",
@@ -69,6 +70,8 @@ export function normalizeProfile(data) {
   p.stats = { ...freshProfile().stats, ...(p.stats || {}) };
   p.stats.bestStreak = Math.max(p.stats.bestStreak || 0, p.stats.streak || 0);
   p.trophiesSeen = p.trophiesSeen && typeof p.trophiesSeen === "object" ? p.trophiesSeen : {};
+  // Trophies the player chose to show off online (checked against what they've earned when shown).
+  p.showcase = Array.isArray(p.showcase) ? p.showcase.filter(id => typeof id === "string" && /^[a-z-]{1,24}$/.test(id)).slice(0, 3) : [];
   p.packs = { goober: 0, gallery: 0, ...(p.packs || {}) };
   p.cards = p.cards && typeof p.cards === "object" ? p.cards : {};
   p.decks = Array.isArray(p.decks) ? p.decks : [];
@@ -310,6 +313,8 @@ function applyEditableFields(p, c) {
   if (typeof c.hero === "string" && ownedCount(p, c.hero)) p.hero = c.hero;
   if (typeof c.tutorialSeen === "boolean") p.tutorialSeen = c.tutorialSeen;
   if (typeof c.tutorialDone === "boolean") p.tutorialDone = p.tutorialDone || c.tutorialDone;
+  // Trophies picked to show off (cosmetic: only earned ones are ever shown).
+  if (Array.isArray(c.showcase)) p.showcase = [...new Set(c.showcase.filter(id => typeof id === "string" && /^[a-z-]{1,24}$/.test(id)))].slice(0, 3);
   // Which trophy tiers the player has already been told about (cosmetic, so the device may set it).
   if (c.trophiesSeen && typeof c.trophiesSeen === "object") {
     p.trophiesSeen = Object.fromEntries(Object.entries(c.trophiesSeen).slice(0, 60).filter(([k, v]) => /^[a-z-]{1,24}$/.test(k) && Number.isInteger(v) && v >= 0 && v <= 3));

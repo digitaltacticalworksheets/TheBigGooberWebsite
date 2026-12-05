@@ -2,7 +2,7 @@
 import { buildCatalog, collectibleIds, MAX_COPIES, DECK_SIZE, RARITIES, RARITY_LABEL, CATEGORIES, CATEGORY_STYLE, KEYWORDS, STATUS, HERO_POWERS, autoDeck, validateDeck } from "./cards.js";
 import { createGame, STARTING_HP, BOARD_LIMIT } from "./engine.js";
 import { AI_LEVELS } from "./ai.js";
-import { SoloMatch } from "./battle.js";
+import { SoloMatch, showTrophyCase } from "./battle.js";
 import { TutorialMatch, createTutorialState } from "./tutorial.js";
 import { OnlineMatch, createRoom, findMatch, liveGames, roomStatus, hasSeatIn } from "./online.js";
 import * as store from "./collection.js";
@@ -14,7 +14,7 @@ import { prepareDrawing } from "./image.js";
 import { friendsApi, startPresence, stopPresence, setPresence, STATUS_LABEL } from "./friends.js";
 import { watchForUpdates } from "./updates.js";
 import { startChristmasFx, christmasLightsHTML, christmasBannerHTML } from "./christmas.js";
-import { trophyProgress, trophySummary, newTrophyTiers, TIER_NAMES, TIER_MEDALS } from "./trophies.js";
+import { trophyProgress, trophySummary, newTrophyTiers, TIER_NAMES, TIER_MEDALS, showcaseFor, readShowcase, SHOWCASE_SIZE } from "./trophies.js";
 
 const app = document.getElementById("app");
 const GOOBER_CACHE_KEY = "gooberCardsGoobers";
@@ -109,19 +109,43 @@ function renderTrophies() {
       <div><b>${sum.score}</b><small>/ ${sum.max} trophy points</small></div>
       <span>🥇 ${sum.gold}</span><span>🥈 ${sum.silver}</span><span>🥉 ${sum.bronze}</span>
     </div>
+    ${showOffHTML()}
     <div class="trophy-shelf">${list.map(t => {
       const pct = t.nextGoal === null ? 100 : Math.min(100, Math.round((t.value / t.nextGoal) * 100));
       const steps = t.goals.length > 1 ? `<div class="trophy-steps">${t.goals.map((g, i) => `<i class="${t.tier > i ? "on" : ""}" title="${TIER_NAMES[i + 1]}: ${esc(t.goal(g))}">${TIER_MEDALS[i + 1]}</i>`).join("")}</div>` : "";
-      return `<div class="trophy tier-${t.tier}">
+      const picked = profile().showcase.includes(t.id);
+      return `<div class="trophy tier-${t.tier}${picked ? " picked" : ""}">
         <div class="trophy-icon"><span>${t.icon}</span><em>${TIER_MEDALS[t.tier]}</em></div>
         <div class="trophy-body">
-          <b>${esc(t.name)}</b>
+          <b>${esc(t.name)}${t.tier ? `<button class="show-off-btn" data-pick="${t.id}" aria-pressed="${picked}">${picked ? "★ Showing off" : "☆ Show off"}</button>` : ""}</b>
           <small>${t.nextGoal === null ? `✅ ${esc(t.goal(t.goals[t.goals.length - 1]))}` : `Next: ${esc(t.text)}`}</small>
           <div class="trophy-bar"><i style="width:${pct}%"></i><span>${t.nextGoal === null ? "Maxed" : `${t.value} / ${t.nextGoal}`}</span></div>
           ${steps}
         </div>
       </div>`;
     }).join("")}</div>
+  </div>`;
+  $$("[data-pick]", app).forEach(b => b.onclick = () => {
+    const p = profile();
+    const id = b.dataset.pick;
+    if (p.showcase.includes(id)) p.showcase = p.showcase.filter(x => x !== id);
+    else if (p.showcase.length >= SHOWCASE_SIZE) { toast(`You can show off ${SHOWCASE_SIZE}. Unpick one first.`, "bad"); return; }
+    else p.showcase = [...p.showcase, id];
+    store.saveProfile();
+    sfx.play();
+    renderTrophies();
+  });
+}
+
+// What other players see in online matches: your picks, then your best other trophies.
+function showOffHTML() {
+  const mine = readShowcase(showcaseFor(profile(), catalog));
+  const slots = Array.from({ length: SHOWCASE_SIZE }, (_, i) => mine.featured[i]);
+  return `<div class="show-off">
+    <div class="show-off-slots">${slots.map(t => t ? `<span class="slot tier-${t.tier}" title="${esc(t.name)} (${t.tierName})">${t.icon}<em>${t.medal}</em></span>` : `<span class="slot empty">?</span>`).join("")}</div>
+    <div><b>Show off online</b><small>${account.currentUser()
+      ? "Other players see these when you play online. Tap ☆ Show off on any trophy you've earned to pick it, or your best ones are shown."
+      : "Log in so other players can see your trophies in online matches."}</small></div>
   </div>`;
 }
 
@@ -1017,6 +1041,20 @@ function stopSearching() {
   searching = null;
 }
 
+// A room seat's showcased trophies, as a tappable row of icons.
+function seatTrophiesHTML(seat, i) {
+  const showcase = readShowcase(seat?.trophies);
+  if (!showcase) return "";
+  return `<button class="seat-trophies" data-seat-trophies="${i}" aria-label="See ${esc(seat.name)}'s trophies">${showcase.featured.map(t => t.icon).join("") || "🏆"}${showcase.gold ? ` 🥇${showcase.gold}` : ""}</button>`;
+}
+
+function bindSeatTrophies(el, room) {
+  $$("[data-seat-trophies]", el).forEach(b => b.onclick = () => {
+    const s = room.seats[Number(b.dataset.seatTrophies)];
+    showTrophyCase(s?.name || "Player", readShowcase(s?.trophies));
+  });
+}
+
 // ------------------------------------------------------------------ challenges
 const challengeLink = code => `${location.origin}/goober-cards/#challenge/${code}`;
 
@@ -1101,10 +1139,11 @@ function joinOnline(code, { watch = false, challenge = false } = {}) {
         if (!lobby.isConnected) return;
         lobby.innerHTML = `<div class="online-card" style="border-style:solid;text-align:center">
           <div style="font-weight:800">👀 Watching${room.ranked ? " a ranked match" : ""} · Room ${esc(room.code)}</div>
-          <div class="seat-list">${[0, 1].map(i => { const s = room.seats[i]; return `<div class="seat"><span class="dot ${s?.connected ? "on" : ""}"></span>${s?.tier ? `${RANK_TIERS.find(t => t.id === s.tier)?.icon || ""} ` : ""}${s ? esc(s.name) : "Empty seat"}${s?.ready ? " ✅" : ""}</div>`; }).join("")}</div>
+          <div class="seat-list">${[0, 1].map(i => { const s = room.seats[i]; return `<div class="seat"><span class="dot ${s?.connected ? "on" : ""}"></span>${s?.tier ? `${RANK_TIERS.find(t => t.id === s.tier)?.icon || ""} ` : ""}${s ? esc(s.name) : "Empty seat"}${s?.ready ? " ✅" : ""}${seatTrophiesHTML(s, i)}</div>`; }).join("")}</div>
           <div class="row" style="justify-content:center"><div class="spinner"></div><span class="muted">${room.phase === "over" ? "Match over. Waiting to see if they rematch." : "The match starts when both players are ready."}</span></div>
           <button class="btn" data-leave-watch>Stop watching</button>
         </div>`;
+        bindSeatTrophies(lobby, room);
         $("[data-leave-watch]", lobby).onclick = () => { online?.close(); online = null; history.replaceState(null, "", "#online"); renderOnline(); };
         return;
       }
@@ -1123,9 +1162,10 @@ function joinOnline(code, { watch = false, challenge = false } = {}) {
         <div style="text-align:center;font-weight:800">${room.ranked ? "🏆 Ranked match · " : ""}Room code</div>
         <div class="code-box">${esc(room.code)}</div>
         <div class="row" style="justify-content:center"><button class="btn small" data-share>📤 ${challenge ? "Send again" : "Share invite"}</button><button class="btn small" data-copy>📋 Copy link</button><button class="btn small" data-copy-watch>👀 Watch link</button></div>
-        <div class="seat-list">${[0, 1].map(i => { const s = room.seats[i]; return `<div class="seat"><span class="dot ${s?.connected ? "on" : ""}"></span>${s?.tier ? `${RANK_TIERS.find(t => t.id === s.tier)?.icon || ""} ` : ""}${s ? esc(s.name) : "Waiting for someone brave…"}${i === seat ? " (you)" : ""}${s?.ready ? " ✅" : ""}</div>`; }).join("")}</div>
+        <div class="seat-list">${[0, 1].map(i => { const s = room.seats[i]; return `<div class="seat"><span class="dot ${s?.connected ? "on" : ""}"></span>${s?.tier ? `${RANK_TIERS.find(t => t.id === s.tier)?.icon || ""} ` : ""}${s ? esc(s.name) : "Waiting for someone brave…"}${i === seat ? " (you)" : ""}${s?.ready ? " ✅" : ""}${seatTrophiesHTML(s, i)}</div>`; }).join("")}</div>
         <div class="row" style="justify-content:center"><div class="spinner"></div><span class="muted">Starts when both players join.</span></div>
       </div>`;
+      bindSeatTrophies(lobby, room);
       $("[data-share]", lobby).onclick = () => shareChallenge(room.code);
       $("[data-copy]", lobby).onclick = () => copyText(link, "Challenge link copied!");
       $("[data-copy-watch]", lobby).onclick = () => copyText(watchLink);

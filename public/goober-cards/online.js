@@ -137,6 +137,7 @@ export class OnlineMatch {
     if (msg.game) {
       if (!this.battle || this.battle.destroyed) this.startBattle(msg.game);
       const events = msg.events || [];
+      this.battle.setTrophies(this.room.seats.map(x => x?.trophies));
       this.battle.update(msg.game, events, { deadline: this.room.phase === "playing" ? this.room.deadline : 0, watchers: this.room.watchers || 0 });
       this.pendingResolve?.({ ok: true });
       this.pendingResolve = null;
@@ -160,6 +161,7 @@ export class OnlineMatch {
     if (this.battle && prevPhase && prevPhase !== "playing" && this.room.phase === "playing") { this.battle.destroy(); this.battle = null; }
     // Joining a game that already ended shouldn't announce a winner.
     if (!this.battle || this.battle.destroyed) { this.startBattle(); this.endSignaled = Boolean(msg.game.over); }
+    this.battle.setTrophies(this.room.seats.map(x => x?.trophies));
     this.battle.update(msg.game, msg.events || [], { deadline: this.room.phase === "playing" ? this.room.deadline : 0, watchers: this.room.watchers || 0 });
     if (!msg.game.over) this.endSignaled = false;
     else if (!this.endSignaled) {
