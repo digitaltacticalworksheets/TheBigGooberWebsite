@@ -1,4 +1,4 @@
-import { buildCatalog, validateDeck, cardFromGoober, heroPowerOf } from "../public/goober-cards/cards.js";
+import { buildCatalog, validateDeck, cardFromGoober, heroPowerOf, borrowAllowance } from "../public/goober-cards/cards.js";
 import { createGame, applyAction, viewFor, eventsFor } from "../public/goober-cards/engine.js";
 import * as econ from "../public/goober-cards/economy.js";
 import { showcaseFor } from "../public/goober-cards/trophies.js";
@@ -226,16 +226,21 @@ export class CardBattleRoom {
     this.setTurnDeadline();
   }
 
-  // Logged-in players can only bring cards they own (shiny flags too).
+  // Logged-in players can only bring cards they own (shiny flags too). Players who own
+  // fewer cards than a deck needs may borrow Commons to fill the gap (see borrowAllowance).
   async checkOwnership(seat, entries) {
     const userId = this.room.seats[seat]?.userId;
     if (!userId) return;
     const row = await this.env.DB.prepare(`SELECT data FROM profiles WHERE user_id = ?`).bind(userId).first();
     const profile = econ.normalizeProfile(row ? JSON.parse(row.data) : null);
+    const catalog = await this.getCatalog();
+    const owned = Object.fromEntries(Object.keys(profile.cards).map(id => [id, econ.ownedCount(profile, id)]));
+    let borrow = borrowAllowance(catalog, owned);
     const need = {}, shiny = {};
     for (const e of entries) { need[e.id] = (need[e.id] || 0) + 1; if (e.shiny) shiny[e.id] = (shiny[e.id] || 0) + 1; }
     for (const [id, n] of Object.entries(need)) {
-      if (econ.ownedCount(profile, id) < n) throw new Error("Your deck has cards you don't own. Fix it in My Decks.");
+      const missing = n - econ.ownedCount(profile, id);
+      if (missing > 0 && (catalog[id]?.rarity !== "common" || (borrow -= missing) < 0)) throw new Error("Your deck has cards you don't own. Fix it in My Decks.");
       if ((shiny[id] || 0) > (profile.cards[id]?.s || 0)) throw new Error("Your deck claims shinies you don't own.");
     }
   }
