@@ -375,3 +375,53 @@ export function importGuestProfile(guest, catalog) {
   applyEditableFields(p, g);
   return p;
 }
+
+// ---------------------------------------------------------------- trading
+// Friends can trade cards: any mix both players agree to, up to TRADE_MAX_CARDS each
+// way (a gift has nothing coming back). The game server checks and swaps both profiles
+// in one go when the offer is accepted.
+export const TRADE_MAX_CARDS = 5;
+export const TRADE_MAX_OPEN = 10;
+export const TRADE_EXPIRE_DAYS = 7;
+
+// A clean list of tradeable card ids, or null if it isn't one.
+export function tradeList(list, catalog) {
+  if (!Array.isArray(list) || list.length > TRADE_MAX_CARDS) return null;
+  const ids = list.map(id => String(id || "").slice(0, 80));
+  return ids.every(id => catalog[id] && !catalog[id].token) ? ids : null;
+}
+
+const countIds = ids => ids.reduce((m, id) => ((m[id] = (m[id] || 0) + 1), m), {});
+
+// The first card in `ids` that `p` doesn't have enough copies of, or null.
+export function missingForTrade(p, ids) {
+  for (const [id, n] of Object.entries(countIds(ids))) if (ownedCount(p, id) < n) return id;
+  return null;
+}
+
+// Move one copy of a card (plain copies first, so shinies are kept when possible).
+// Traded cards don't count toward pull stats like Shiny Hunter.
+function moveCard(from, to, id) {
+  const e = from.cards[id];
+  const shiny = e.n <= (e.s || 0);
+  e.n -= 1;
+  if (shiny) e.s -= 1;
+  const t = to.cards[id] || { n: 0, s: 0 };
+  if (!t.n) to.newCards[id] = true;
+  t.n += 1;
+  if (shiny) t.s = (t.s || 0) + 1;
+  to.cards[id] = t;
+}
+
+// `a` gives `give` to `b` and gets `want` back. Returns { ok } or { ok: false, who: "a"|"b", id }.
+export function applyTrade(a, b, give, want) {
+  const aMissing = missingForTrade(a, give);
+  if (aMissing) return { ok: false, who: "a", id: aMissing };
+  const bMissing = missingForTrade(b, want);
+  if (bMissing) return { ok: false, who: "b", id: bMissing };
+  for (const id of give) moveCard(a, b, id);
+  for (const id of want) moveCard(b, a, id);
+  a.stats.trades = (a.stats.trades || 0) + 1;
+  b.stats.trades = (b.stats.trades || 0) + 1;
+  return { ok: true };
+}

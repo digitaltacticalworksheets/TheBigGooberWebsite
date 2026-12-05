@@ -16,6 +16,7 @@ export default {
       if (url.pathname === "/api/goobers" && request.method === "POST") return await uploadGoober(request, env);
       if (url.pathname.startsWith("/api/auth/") || url.pathname === "/api/profile" || url.pathname.startsWith("/api/econ/")) return await routeAccounts(request, env, url);
       if (url.pathname === "/api/friends" || url.pathname.startsWith("/api/friends/")) return await routeFriends(request, env, url);
+      if (url.pathname === "/api/trades" || url.pathname.startsWith("/api/trades/")) return await routeTrades(request, env, url);
       if (url.pathname === "/api/card-battle/create" && request.method === "POST") return await createCardBattleRoom();
       if ((url.pathname === "/api/card-battle/matchmaking" || url.pathname === "/api/card-battle/live") && request.method === "GET") return await routeMatchmaking(request, env);
       if (url.pathname.startsWith("/api/card-battle/") && request.method === "GET") return await routeCardBattleRoom(request, env);
@@ -771,6 +772,135 @@ async function listGoobers(env) {
     ...(creators[row.id] ? { creator: creators[row.id] } : {}),
     ...(fame[row.id] ? { hallOfFame: fame[row.id] } : {})
   })), 200, NO_STORE_HEADERS);
+}
+
+// --- Trades: friends swapping cards -------------------------------------------------
+// Offers live in the trades table (created on first use, also migrations/0005). Accepting
+// swaps the cards in both players' profiles in one D1 batch (a transaction): each profile
+// update only applies at the version that was read, and a guard insert fails the whole
+// batch if any step changed nothing, so a trade can never half-happen or happen twice.
+let tradesTableReady = false;
+async function ensureTradesTable(env) {
+  if (tradesTableReady) return;
+  await env.DB.batch([
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS trades (id TEXT PRIMARY KEY, from_user TEXT NOT NULL, from_name TEXT NOT NULL, to_user TEXT NOT NULL, to_name TEXT NOT NULL, give TEXT NOT NULL, want TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now')))`),
+    env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_trades_to ON trades (to_user, status)`),
+    env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_trades_from ON trades (from_user, status)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS trade_guard (ok INTEGER NOT NULL)`)
+  ]);
+  tradesTableReady = true;
+}
+
+const TRADE_OPEN = `status = 'open' AND created_at > datetime('now', '-${econ.TRADE_EXPIRE_DAYS} days')`;
+const tradeView = t => ({
+  id: t.id, from: { id: t.from_user, name: t.from_name }, to: { id: t.to_user, name: t.to_name },
+  give: JSON.parse(t.give), want: JSON.parse(t.want), status: t.status, createdAt: t.created_at, updatedAt: t.updated_at
+});
+const tradeError = (message, status = 409) => jsonResponse({ error: message }, status, NO_STORE_HEADERS);
+
+async function routeTrades(request, env, url) {
+  const user = await requireUser(request, env);
+  if (!user) return unauthorized();
+  await ensureTradesTable(env);
+  const me = { id: String(user.id), name: user.username };
+  const action = url.pathname.replace(/^\/api\/trades\/?/, "");
+  if (request.method === "GET" && action === "") return listTrades(env, me);
+  if (request.method === "GET" && action.startsWith("cards/")) return friendCards(env, me, cleanText(decodeURIComponent(action.slice(6)), 64));
+  if (request.method !== "POST") return jsonResponse({ error: "Not found" }, 404, NO_STORE_HEADERS);
+  const body = await readJson(request);
+  switch (action) {
+    case "offer": return offerTrade(env, me, body);
+    case "accept": return acceptTrade(env, me, cleanText(body.id, 64));
+    case "decline": return closeTrade(env, me, cleanText(body.id, 64), "to_user", "declined");
+    case "cancel": return closeTrade(env, me, cleanText(body.id, 64), "from_user", "cancelled");
+    default: return jsonResponse({ error: "Not found" }, 404, NO_STORE_HEADERS);
+  }
+}
+
+async function listTrades(env, me) {
+  const [incoming, outgoing, recent] = await Promise.all([
+    env.DB.prepare(`SELECT * FROM trades WHERE to_user = ? AND ${TRADE_OPEN} ORDER BY created_at DESC LIMIT 50`).bind(me.id).all(),
+    env.DB.prepare(`SELECT * FROM trades WHERE from_user = ? AND ${TRADE_OPEN} ORDER BY created_at DESC LIMIT 50`).bind(me.id).all(),
+    env.DB.prepare(`SELECT * FROM trades WHERE (from_user = ? OR to_user = ?) AND status != 'open' ORDER BY updated_at DESC LIMIT 10`).bind(me.id, me.id).all()
+  ]);
+  return jsonResponse({ incoming: incoming.results.map(tradeView), outgoing: outgoing.results.map(tradeView), recent: recent.results.map(tradeView) }, 200, NO_STORE_HEADERS);
+}
+
+// A friend's cards, so you can pick what to ask for.
+async function friendCards(env, me, friendId) {
+  const mine = await loadProfile(env, me.id);
+  const friend = mine.friends.find(f => f.id === friendId);
+  if (!friend) return tradeError("You can only trade with friends.", 403);
+  const theirs = await loadProfile(env, friendId);
+  const cards = Object.fromEntries(Object.entries(theirs.cards).filter(([, e]) => (e?.n || 0) > 0).map(([id, e]) => [id, e.n]));
+  return jsonResponse({ friend: { id: friend.id, name: friend.name }, cards }, 200, NO_STORE_HEADERS);
+}
+
+async function offerTrade(env, me, body) {
+  const catalog = await loadCatalog(env);
+  const give = econ.tradeList(body.give, catalog), want = econ.tradeList(body.want, catalog);
+  if (!give || !want) return tradeError(`Pick up to ${econ.TRADE_MAX_CARDS} cards each way.`, 400);
+  if (!give.length && !want.length) return tradeError("Pick at least one card.", 400);
+  const mine = await loadProfile(env, me.id);
+  const friend = mine.friends.find(f => f.id === cleanText(body.to, 64));
+  if (!friend) return tradeError("You can only trade with friends.", 403);
+  const missing = econ.missingForTrade(mine, give);
+  if (missing) return tradeError(`You don't have enough ${catalog[missing].name} to give.`);
+  const open = await env.DB.prepare(`SELECT COUNT(*) AS n FROM trades WHERE from_user = ? AND ${TRADE_OPEN}`).bind(me.id).first();
+  if ((open?.n || 0) >= econ.TRADE_MAX_OPEN) return tradeError(`You have ${econ.TRADE_MAX_OPEN} offers waiting already. Cancel one first.`);
+  const id = crypto.randomUUID();
+  await env.DB.prepare(`INSERT INTO trades (id, from_user, from_name, to_user, to_name, give, want) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+    .bind(id, me.id, me.name, friend.id, friend.name, JSON.stringify(give), JSON.stringify(want)).run();
+  await presenceCall(env, "/notify", { to: friend.id, message: { type: "trade-offer", from: me, id } });
+  return jsonResponse({ ok: true, id }, 201, NO_STORE_HEADERS);
+}
+
+async function closeTrade(env, me, id, sideColumn, status) {
+  const t = await env.DB.prepare(`SELECT * FROM trades WHERE id = ?`).bind(id).first();
+  if (!t || t[sideColumn] !== me.id) return tradeError("That offer is gone.", 404);
+  const res = await env.DB.prepare(`UPDATE trades SET status = ?, updated_at = datetime('now') WHERE id = ? AND status = 'open'`).bind(status, id).run();
+  if (!res.meta?.changes) return tradeError("That offer isn't open anymore.");
+  if (status === "declined") await presenceCall(env, "/notify", { to: t.from_user, message: { type: "trade-declined", from: me, id } });
+  return jsonResponse({ ok: true }, 200, NO_STORE_HEADERS);
+}
+
+async function acceptTrade(env, me, id) {
+  const catalog = await loadCatalog(env);
+  for (let attempt = 0; attempt < 10; attempt++) {
+    if (attempt) await new Promise(resolve => setTimeout(resolve, 10 + Math.random() * 40 * attempt));
+    const t = await env.DB.prepare(`SELECT *, (${TRADE_OPEN}) AS live FROM trades WHERE id = ?`).bind(id).first();
+    if (!t || t.to_user !== me.id) return tradeError("That offer is gone.", 404);
+    if (!t.live) return tradeError(t.status === "open" ? "That offer expired." : "That offer isn't open anymore.");
+    const [ra, rb] = await Promise.all([t.from_user, t.to_user].map(uid => env.DB.prepare(`SELECT data, version FROM profiles WHERE user_id = ?`).bind(uid).first()));
+    if (!ra || !rb) return tradeError("Couldn't find both players' cards.");
+    const a = econ.normalizeProfile(JSON.parse(ra.data)), b = econ.normalizeProfile(JSON.parse(rb.data));
+    if (!b.friends.some(f => f.id === t.from_user)) return tradeError(`You and ${t.from_name} aren't friends anymore.`, 403);
+    const give = JSON.parse(t.give), want = JSON.parse(t.want);
+    const result = econ.applyTrade(a, b, give, want);
+    if (!result.ok) {
+      await env.DB.prepare(`UPDATE trades SET status = 'failed', updated_at = datetime('now') WHERE id = ? AND status = 'open'`).bind(id).run();
+      const card = catalog[result.id]?.name || "a card";
+      return tradeError(result.who === "a" ? `${t.from_name} doesn't have ${card} anymore, so this offer was closed.` : `You don't have enough ${card} anymore.`);
+    }
+    const guard = () => env.DB.prepare(`INSERT INTO trade_guard (ok) SELECT CASE WHEN changes() = 1 THEN 1 ELSE NULL END`);
+    try {
+      await env.DB.batch([
+        env.DB.prepare(`UPDATE profiles SET data = ?, version = version + 1, updated_at = datetime('now') WHERE user_id = ? AND version = ?`).bind(JSON.stringify(a), t.from_user, ra.version),
+        guard(),
+        env.DB.prepare(`UPDATE profiles SET data = ?, version = version + 1, updated_at = datetime('now') WHERE user_id = ? AND version = ?`).bind(JSON.stringify(b), t.to_user, rb.version),
+        guard(),
+        env.DB.prepare(`UPDATE trades SET status = 'accepted', updated_at = datetime('now') WHERE id = ? AND status = 'open'`).bind(id),
+        guard(),
+        env.DB.prepare(`DELETE FROM trade_guard`)
+      ]);
+    } catch (error) {
+      if (/NOT NULL constraint/i.test(String(error?.message || error))) continue; // someone else saved first: re-read and try again
+      throw error;
+    }
+    await presenceCall(env, "/notify", { to: t.from_user, message: { type: "trade-accepted", from: me, id } });
+    return jsonResponse({ ok: true }, 200, NO_STORE_HEADERS);
+  }
+  return tradeError("Your cards are busy. Try again.");
 }
 
 // --- Hall of Fame ---------------------------------------------------------------
