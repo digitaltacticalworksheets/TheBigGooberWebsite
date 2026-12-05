@@ -11,6 +11,7 @@ import * as account from "./account.js";
 import { $, $$, esc, sleep, cardHTML, cardBackHTML, toast, modal, confirmDialog, keywordGlossary, onLongPress, creatorLine } from "./ui.js";
 import { sfx, setSoundEnabled, buzz } from "./sound.js";
 import { prepareDrawing } from "./image.js";
+import { tradesApi } from "./trades.js";
 import { friendsApi, startPresence, stopPresence, setPresence, STATUS_LABEL } from "./friends.js";
 import { watchForUpdates } from "./updates.js";
 import { startChristmasFx, christmasLightsHTML, christmasBannerHTML } from "./christmas.js";
@@ -82,6 +83,8 @@ function route() {
     case "decks": return renderDecks();
     case "deck": return renderBuilder(arg);
     case "trophies": return renderTrophies();
+    case "trades": return renderTrades();
+    case "trade": return renderTradeBuilder(arg);
     default: return renderHome();
   }
 }
@@ -196,7 +199,8 @@ function renderHome() {
       <button class="tile blue" data-rules><span class="ico">📖</span><b>How to Play</b><span>Read this or get cooked</span></button>
       <a class="tile orange" href="#draw"><span class="ico">✏️</span><b>Draw a Goober</b><span>${account.currentUser() ? "Your drawing becomes a card" : "Log in to upload yours"}</span></a>
       <button class="tile white" data-hero><span class="ico">🖼️</span><b>My Portrait</b><span>Pick your main</span></button>
-      <a class="tile gold wide" href="#trophies"><span class="ico">🏆</span><b>Trophy Room</b><span>${(() => { const s = trophySummary(trophyProgress(p, catalog)); return `${s.score}/${s.max} trophy points · 🥇 ${s.gold}`; })()}</span></a>
+      <a class="tile purple" href="#trades"><span class="ico">🔄</span><b>Trades</b><span>${!account.currentUser() ? "Log in to trade" : tradeBadge.incoming ? `${tradeBadge.incoming} offer${tradeBadge.incoming === 1 ? "" : "s"} waiting!` : "Swap cards with friends"}</span>${tradeBadge.incoming ? `<em class="badge">${tradeBadge.incoming}</em>` : ""}</a>
+      <a class="tile gold" href="#trophies"><span class="ico">🏆</span><b>Trophy Room</b><span>${(() => { const s = trophySummary(trophyProgress(p, catalog)); return `${s.score}/${s.max} trophy points · 🥇 ${s.gold}`; })()}</span></a>
     </div>
     <div class="home-foot">
       <span class="muted">${account.currentUser() ? "☁️ Your cards are saved to your account." : "Playing as a guest: cards only live on this device."}</span>
@@ -261,18 +265,20 @@ function accountChipHTML() {
 // Logged-in players stay connected while the game is open, so friends see them
 // online and invites arrive instantly.
 const friendBadge = { requests: 0 };
+const tradeBadge = { incoming: 0 };
 
 function syncPresence() {
   if (account.currentUser()) { startPresence(onFriendEvent); refreshFriendBadge(); }
-  else { stopPresence(); friendBadge.requests = 0; }
+  else { stopPresence(); friendBadge.requests = 0; tradeBadge.incoming = 0; }
 }
 
 async function refreshFriendBadge() {
-  const res = await friendsApi.list();
+  const [res, trades] = await Promise.all([friendsApi.list(), tradesApi.list()]);
   if (!res.ok) return;
-  const before = friendBadge.requests;
+  const before = friendBadge.requests + tradeBadge.incoming;
   friendBadge.requests = res.incoming.length;
-  if (before !== friendBadge.requests && location.hash.replace(/^#/, "").split("/")[0] === "home" && !match && !online) route();
+  if (trades.ok) tradeBadge.incoming = trades.incoming.length;
+  if (before !== friendBadge.requests + tradeBadge.incoming && location.hash.replace(/^#/, "").split("/")[0] === "home" && !match && !online) route();
 }
 
 function onFriendEvent(msg) {
@@ -292,6 +298,19 @@ function onFriendEvent(msg) {
     };
     return;
   }
+  if (msg.type === "trade-offer" || msg.type === "trade-accepted" || msg.type === "trade-declined") {
+    const who = msg.from?.name || "A friend";
+    if (msg.type === "trade-offer") { tradeBadge.incoming += 1; toast(`🔄 ${who} sent you a trade offer!`, "good"); sfx.turn(); }
+    else if (msg.type === "trade-accepted") { toast(`🔄 ${who} accepted your trade! Check your Collection.`, "good"); sfx.coins(); }
+    else toast(`🔄 ${who} said no to your trade.`);
+    const refresh = msg.type === "trade-accepted" ? account.econ.refresh() : Promise.resolve();
+    refresh.then(() => {
+      const screen = location.hash.replace(/^#/, "").split("/")[0];
+      if (match || online?.battle) return;
+      if (screen === "trades" || screen === "home") route();
+    });
+    return;
+  }
   if (msg.type === "friend-request") {
     toast(`👥 ${msg.from?.name} sent you a friend request!`, "good");
     friendBadge.requests += 1;
@@ -303,6 +322,161 @@ function onFriendEvent(msg) {
 }
 
 let friendsTimer = null;
+
+// ------------------------------------------------------------------ trades
+// "2× Bonk, Cool Goober" for a list of card ids.
+const cardNames = ids => {
+  const counts = {};
+  for (const id of ids) counts[id] = (counts[id] || 0) + 1;
+  return Object.entries(counts).map(([id, n]) => `${n > 1 ? `${n}× ` : ""}${catalog[id]?.name || "Unknown card"}`).join(", ") || "nothing";
+};
+const miniCardsHTML = ids => ids.length
+  ? `<div class="trade-cards">${ids.map(id => (catalog[id] ? `<div class="trade-mini">${cardHTML(catalog[id])}</div>` : "")).join("")}</div>`
+  : `<div class="trade-nothing">Nothing (it's a gift)</div>`;
+
+function tradeLoginHTML(what) {
+  return `<div class="online-card" style="text-align:center">
+    <b>🔄 ${what} needs a free Goober Cards account.</b>
+    <p class="muted">Add friends, then swap cards with them. Every trade is checked by the server, so nobody can trick it.</p>
+    <div class="row" style="justify-content:center"><button class="btn primary" data-trade-login>Log in</button><button class="btn pink" data-trade-signup>Make an account</button></div>
+  </div>`;
+}
+function bindTradeLogin(again) {
+  const open = mode => showAccount(mode, { onDone: again });
+  $("[data-trade-login]", app).onclick = () => open("login");
+  $("[data-trade-signup]", app).onclick = () => open("signup");
+}
+
+async function renderTrades() {
+  if (!account.currentUser()) { app.innerHTML = `<div class="screen">${topbar("Trades")}${tradeLoginHTML("Trading")}</div>`; bindTradeLogin(renderTrades); return; }
+  app.innerHTML = `<div class="screen">${topbar("Trades")}<div data-trades><div class="online-card"><div class="spinner" style="margin:auto"></div></div></div></div>`;
+  const [res, friends] = await Promise.all([tradesApi.list(), friendsApi.list()]);
+  const box = $("[data-trades]", app);
+  if (!box) return;
+  if (!res.ok) { box.innerHTML = `<div class="online-card"><p class="muted">${esc(res.error)}</p></div>`; return; }
+  tradeBadge.incoming = res.incoming.length;
+  const me = account.currentUser().id;
+  const offer = (t, actions) => {
+    const mine = t.from.id === me;
+    const other = mine ? t.to.name : t.from.name;
+    const get = mine ? t.want : t.give, give = mine ? t.give : t.want;
+    return `<div class="trade-offer" data-trade-id="${esc(t.id)}">
+      <div class="trade-head"><b>${mine ? `To ${esc(other)}` : `From ${esc(other)}`}</b><div class="row">${actions}</div></div>
+      <div class="trade-sides">
+        <div><span class="field-label">You get</span>${miniCardsHTML(get)}</div>
+        <div class="trade-arrow">⇄</div>
+        <div><span class="field-label">You give</span>${miniCardsHTML(give)}</div>
+      </div>
+    </div>`;
+  };
+  const statusLabel = t => ({ accepted: "✅ Traded", declined: "❌ Declined", cancelled: "↩️ Cancelled", failed: "⚠️ Cards were gone" })[t.status] || t.status;
+  const friendList = friends.ok ? friends.friends : [];
+  box.innerHTML = `
+    <div class="online-card">
+      <b>🔄 Start a trade</b>
+      ${friendList.length
+        ? `<div class="trade-friends">${friendList.map(f => `<a class="btn small" href="#trade/${esc(f.id)}"><span class="dot ${f.online ? "on" : ""}"></span>${esc(f.name)}</a>`).join("")}</div>`
+        : `<p class="muted">You can trade with friends. <a href="#friends">Add some friends →</a></p>`}
+      <small class="muted">Up to 5 cards each way. Offers last 7 days.</small>
+    </div>
+    <div class="online-card"><b>📨 Offers for you</b>${res.incoming.length ? res.incoming.map(t => offer(t, `<button class="btn small" data-decline-trade>No thanks</button><button class="btn small primary" data-accept-trade>Accept</button>`)).join("") : `<p class="muted">No offers right now.</p>`}</div>
+    ${res.outgoing.length ? `<div class="online-card"><b>⏳ Waiting for them</b>${res.outgoing.map(t => offer(t, `<button class="btn small" data-cancel-trade>Cancel</button>`)).join("")}</div>` : ""}
+    ${res.recent.length ? `<div class="online-card"><b>📜 Recent</b>${res.recent.map(t => `<div class="trade-recent"><span>${statusLabel(t)}</span><span>${t.from.id === me ? `You → ${esc(t.to.name)}` : `${esc(t.from.name)} → you`}: you got <b>${esc(cardNames(t.from.id === me ? t.want : t.give))}</b>, gave <b>${esc(cardNames(t.from.id === me ? t.give : t.want))}</b></span></div>`).join("")}</div>` : ""}`;
+  const all = [...res.incoming, ...res.outgoing];
+  box.addEventListener("click", async e => {
+    const button = e.target.closest("button");
+    const t = all.find(x => x.id === e.target.closest("[data-trade-id]")?.dataset.tradeId);
+    if (!button || !t) return;
+    if (button.hasAttribute("data-accept-trade")) {
+      const inDecks = [...new Set(t.want)].filter(id => profile().decks.some(d => d.cards.includes(id)) && store.owned(id) - t.want.filter(x => x === id).length < profile().decks.reduce((m, d) => Math.max(m, d.cards.filter(x => x === id).length), 0));
+      const ok = await confirmDialog("Accept this trade?", `You give ${t.from.name}: ${cardNames(t.want)}. You get: ${cardNames(t.give)}.${inDecks.length ? ` Heads up: ${cardNames(inDecks)} ${inDecks.length === 1 ? "is" : "are"} in one of your decks.` : ""}`, { yes: "Trade!" });
+      if (!ok) return;
+      button.disabled = true;
+      const r = await tradesApi.accept(t.id);
+      if (!r.ok) { toast(r.error, "bad"); sfx.error(); renderTrades(); return; }
+      await account.econ.refresh();
+      sfx.coins(); buzz([40, 30, 40]);
+      toast(`🔄 Traded with ${t.from.name}! Your new cards are in your Collection.`, "good");
+      renderTrades();
+      return;
+    }
+    const act = button.hasAttribute("data-decline-trade") ? tradesApi.decline : button.hasAttribute("data-cancel-trade") ? tradesApi.cancel : null;
+    if (!act) return;
+    button.disabled = true;
+    const r = await act(t.id);
+    if (!r.ok) toast(r.error, "bad");
+    renderTrades();
+  });
+}
+
+// Pick cards to give and to ask for, then send the offer.
+async function renderTradeBuilder(friendId) {
+  if (!account.currentUser()) { app.innerHTML = `<div class="screen">${topbar("Trade", "#trades")}${tradeLoginHTML("Trading")}</div>`; bindTradeLogin(() => renderTradeBuilder(friendId)); return; }
+  app.innerHTML = `<div class="screen">${topbar("Trade", "#trades")}<div class="online-card"><div class="spinner" style="margin:auto"></div></div></div>`;
+  const res = await tradesApi.cardsOf(friendId || "");
+  if (location.hash !== `#trade/${friendId}`) return;
+  if (!res.ok) { app.innerHTML = `<div class="screen">${topbar("Trade", "#trades")}<div class="online-card"><p class="muted">${esc(res.error)}</p><a class="btn" href="#trades">Back to Trades</a></div></div>`; return; }
+  const friend = res.friend, theirs = res.cards;
+  const MAX = 5;
+  const state = { give: [], want: [], tab: "mine", search: "" };
+  const order = ids => ids.filter(id => catalog[id] && !catalog[id].token).sort((a, b) => RARITIES.indexOf(catalog[b].rarity) - RARITIES.indexOf(catalog[a].rarity) || catalog[a].name.localeCompare(catalog[b].name));
+  const pool = () => state.tab === "mine"
+    ? order(Object.keys(profile().cards).filter(id => store.owned(id) > 0)).map(id => [id, store.owned(id)])
+    : order(Object.keys(theirs)).map(id => [id, theirs[id]]);
+  const list = () => (state.tab === "mine" ? state.give : state.want);
+  app.innerHTML = `<div class="screen trade-builder">
+    ${topbar(`Trade with ${friend.name}`, "#trades")}
+    <div class="trade-summary">
+      <div class="tray" data-tray="give"></div>
+      <div class="trade-arrow">⇄</div>
+      <div class="tray" data-tray="want"></div>
+    </div>
+    <div class="row trade-send"><span class="muted" data-trade-hint></span><button class="btn primary" data-send-trade>Send offer</button></div>
+    <div class="trade-tabs"><button class="btn small" data-tab="mine">Your cards</button><button class="btn small" data-tab="theirs">${esc(friend.name)}'s cards</button></div>
+    <input type="search" data-trade-search placeholder="Search cards" autocomplete="off">
+    <div class="card-grid trade-grid" data-trade-grid></div>
+  </div>`;
+  const draw = () => {
+    for (const side of ["give", "want"]) {
+      const ids = state[side];
+      $(`[data-tray="${side}"]`, app).innerHTML = `<span class="field-label">${side === "give" ? "You give" : "You get"} <small>${ids.length}/${MAX}</small></span>
+        ${ids.length ? `<div class="trade-cards">${ids.map((id, i) => `<button class="trade-mini" data-untake="${side}:${i}" aria-label="Remove ${esc(catalog[id].name)}">${cardHTML(catalog[id])}<span class="x">✕</span></button>`).join("")}</div>` : `<div class="trade-nothing">${side === "give" ? "Tap your cards below to add them" : `Tap ${esc(friend.name)}'s cards to ask for them`}</div>`}`;
+    }
+    $$("[data-tab]", app).forEach(b => b.classList.toggle("primary", b.dataset.tab === state.tab));
+    const q = state.search.trim().toLowerCase();
+    const cells = pool().filter(([id]) => !q || catalog[id].name.toLowerCase().includes(q));
+    $("[data-trade-grid]", app).innerHTML = cells.length ? cells.map(([id, n]) => {
+      const left = n - list().filter(x => x === id).length;
+      return `<button class="grid-cell ${left ? "" : "maxed"}" data-take="${esc(id)}" ${left ? "" : "disabled"}>${cardHTML(catalog[id])}<span class="count">×${left}</span></button>`;
+    }).join("") : `<div class="empty-note">${q ? "No cards match." : state.tab === "mine" ? "You don't have any cards yet." : `${esc(friend.name)} doesn't have any cards yet.`}</div>`;
+    const total = state.give.length + state.want.length;
+    $("[data-send-trade]", app).disabled = !total;
+    $("[data-trade-hint]", app).textContent = !total ? "Pick at least one card." : !state.want.length ? "A gift! You get nothing back." : !state.give.length ? "You're asking for a gift." : "";
+  };
+  app.addEventListener("click", function onClick(e) {
+    if (!$(".trade-builder", app)) { app.removeEventListener("click", onClick); return; }
+    const take = e.target.closest("[data-take]")?.dataset.take;
+    if (take) {
+      if (list().length >= MAX) { toast(`Up to ${MAX} cards each way.`, "bad"); return; }
+      list().push(take); sfx.play(); draw(); return;
+    }
+    const untake = e.target.closest("[data-untake]")?.dataset.untake;
+    if (untake) { const [side, i] = untake.split(":"); state[side].splice(Number(i), 1); draw(); return; }
+    const tab = e.target.closest("[data-tab]")?.dataset.tab;
+    if (tab) { state.tab = tab; draw(); }
+  });
+  $("[data-trade-search]", app).addEventListener("input", e => { state.search = e.target.value; draw(); });
+  $("[data-send-trade]", app).onclick = async e => {
+    const ok = await confirmDialog(`Send to ${friend.name}?`, `You give: ${cardNames(state.give)}. You get: ${cardNames(state.want)}. Nothing moves until ${friend.name} accepts.`, { yes: "Send offer" });
+    if (!ok) return;
+    e.target.disabled = true;
+    const r = await tradesApi.offer(friend.id, state.give, state.want);
+    if (!r.ok) { toast(r.error, "bad"); sfx.error(); e.target.disabled = false; return; }
+    toast(`🔄 Offer sent to ${friend.name}!`, "good");
+    location.hash = "#trades";
+  };
+  draw();
+}
 
 function renderFriends() {
   clearInterval(friendsTimer);
@@ -397,6 +571,7 @@ async function loadFriends() {
       ${res.friends.length ? res.friends.map(f => row(f, [
         f.online && !["playing", "watching"].includes(f.status) ? `<button class="btn small pink" data-invite>⚔️ Invite</button>` : "",
         f.roomCode && ["playing", "watching"].includes(f.status) ? `<button class="btn small blue" data-watch-friend="${esc(f.roomCode)}">👀 Watch</button>` : "",
+        `<a class="btn small" href="#trade/${esc(f.id)}">🔄 Trade</a>`,
         `<button class="btn small ghost" data-remove aria-label="Remove friend">⋯</button>`
       ].join(""), STATUS_LABEL[f.status] || "Offline")).join("") : `<p class="muted">No friends yet. Add someone by their username above.</p>`}
     </div>
