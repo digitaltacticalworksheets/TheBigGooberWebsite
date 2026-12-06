@@ -1454,7 +1454,7 @@ async function econAction(request, env, url) {
   const rng = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
   let change;
   switch (action) {
-    case "daily": change = p => econ.claimDaily(p, day); break;
+    case "daily": change = p => econ.claimDaily(p, day, { streak: true }); break;
     case "buy": change = p => econ.buyPack(p, cleanText(body.type, 20)); break;
     case "open": { const catalog = await loadCatalog(env); change = p => econ.openPack(p, cleanText(body.type, 20), catalog, rng); break; }
     case "craft": {

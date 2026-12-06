@@ -13,6 +13,7 @@ export const TROPHIES = [
   { id: "boss", icon: "💀", name: "Final Boss Slayer", goal: n => `Beat the Final Boss ${n === 1 ? "once" : `${n} times`}`, goals: [1, 5, 25], value: p => p.stats.bossWins },
   { id: "online", icon: "🌐", name: "Online Menace", goal: n => `Win ${n} online match${n === 1 ? "" : "es"}`, goals: [1, 10, 50], value: p => p.stats.onlineWins },
   { id: "climber", icon: "🥖", name: "Bread Climber", goal: n => `Reach ${RANK_TIERS[n].icon} ${RANK_TIERS[n].name} in ranked`, goals: [1, 3, 5], value: p => RANK_TIERS.filter(t => (p.rank?.best || 0) >= t.min).length - 1 },
+  { id: "regular", icon: "📅", name: "Regular", goal: n => `Keep a ${n}-day daily streak`, goals: [3, 7, 30], value: p => p.streak?.best || 0 },
   { id: "veteran", icon: "⏳", name: "Touch Grass Later", goal: n => `Play ${n} games`, goals: [10, 100, 500], value: p => p.stats.wins + p.stats.losses },
   { id: "packs", icon: "🎁", name: "Pack Ripper", goal: n => `Open ${n} packs`, goals: [5, 50, 200], value: p => p.stats.packsOpened },
   { id: "shiny", icon: "✨", name: "Shiny Hunter", goal: n => `Pull ${n} shin${n === 1 ? "y" : "ies"}`, goals: [1, 10, 50], value: p => p.stats.shinies },
