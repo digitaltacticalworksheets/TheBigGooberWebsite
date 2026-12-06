@@ -99,7 +99,7 @@ const ORIGINALS = [
 // One-of-a-kind cards made for one player. They never come from packs, crafting, trades,
 // or AI decks: the game server gives each one to its owner's account only.
 const UNIQUES = [
-  { id: "king-goober", name: "King Goober", category: "unique", rarity: "legendary", owner: "bubserino", cost: 5, attack: 4, health: 5, keywords: ["guard"], ability: { trigger: "endTurn", type: "buff", attack: 1, health: 1, target: "randomFriendlyMinion" }, image: "/assets/king-goober.jpg", flavor: "You know who I am." }
+  { id: "admin-goober", name: "Admin Goober", category: "unique", rarity: "legendary", owner: "bubserino", cost: 5, attack: 4, health: 5, keywords: ["guard"], ability: { trigger: "endTurn", type: "buff", attack: 1, health: 1, target: "randomFriendlyMinion" }, image: "/assets/admin-goober.jpg", flavor: "You know who I am." }
 ].map(card => ({ ...card, type: "minion", unique: true, art: { image: card.image }, text: describeMinion(card) }));
 export const UNIQUE_IDS = UNIQUES.map(card => card.id);
 
