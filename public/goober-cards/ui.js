@@ -27,7 +27,7 @@ function richText(text) {
 // A full card face. opts: { shiny, stats: {attack, health, cost}, extraClass }
 export function cardHTML(card, opts = {}) {
   if (!card) return `<div class="card back"><div class="frame"></div></div>`;
-  const cls = ["card", card.rarity, card.type === "spell" ? "is-spell" : "is-minion", opts.shiny ? "shiny" : "", opts.extraClass || ""].filter(Boolean).join(" ");
+  const cls = ["card", card.rarity, card.unique ? "unique" : "", card.type === "spell" ? "is-spell" : "is-minion", opts.shiny ? "shiny" : "", opts.extraClass || ""].filter(Boolean).join(" ");
   const cat = CATEGORY_STYLE[card.category] || CATEGORY_STYLE.random;
   const cost = opts.stats?.cost ?? card.cost;
   const tribe = card.type === "spell" ? "⚡ Spell" : card.token ? "🐶 Token" : `${cat.icon} ${card.category}`;

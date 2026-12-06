@@ -42,6 +42,7 @@ export const CATEGORY_STYLE = {
   fancy: { color: "#ff8bd1", icon: "💎" },
   superhero: { color: "#ff6b6b", icon: "🦸" },
   random: { color: "#c9c3b8", icon: "🎲" },
+  unique: { color: "#ffcf3a", icon: "👑" },
   treat: { color: "#f5e6c8", icon: "🦴" },
   token: { color: "#e8e1d4", icon: "🐶" }
 };
@@ -94,6 +95,19 @@ const ORIGINALS = [
   { id: "spider-goober", name: "Spider Goober", category: "chaos", rarity: "epic", cost: 4, attack: 3, health: 3, keywords: ["bitey"], ability: { trigger: "lastBark", type: "summon", token: "token-pup", count: 2 }, image: "/assets/spider-goober.jpg", flavor: "A mysterious multi-legged Goober loaf. Probably friendly. Probably." },
   { id: "party-goober", name: "Party Goober", category: "holiday", rarity: "rare", cost: 3, attack: 2, health: 3, keywords: [], ability: { trigger: "battlecry", type: "summon", token: "token-pup", count: 1 }, image: "/assets/Party Goober.jpg", flavor: "Brought a cake. Ate the cake. Zero regrets." }
 ].map(card => ({ ...card, type: "minion", art: { image: card.image }, text: describeMinion(card) }));
+
+// One-of-a-kind cards made for one player. They never come from packs, crafting, trades,
+// or AI decks: the game server gives each one to its owner's account only.
+const UNIQUES = [
+  { id: "admin-goober", name: "Admin Goober", category: "unique", rarity: "legendary", owner: "bubserino", cost: 5, attack: 4, health: 5, keywords: ["guard"], ability: { trigger: "endTurn", type: "buff", attack: 1, health: 1, target: "randomFriendlyMinion" }, image: "/assets/admin-goober.jpg", flavor: "You know who I am." }
+].map(card => ({ ...card, type: "minion", unique: true, art: { image: card.image }, text: describeMinion(card) }));
+export const UNIQUE_IDS = UNIQUES.map(card => card.id);
+
+// Unique cards a player's account should hold (owner names are matched case-insensitively).
+export const uniquesFor = username => UNIQUES.filter(card => card.owner === String(username || "").trim().toLowerCase()).map(card => card.id);
+
+// Cards that can turn up in packs, crafting, trades, and AI decks.
+export const isPoolCard = card => Boolean(card && !card.token && !card.unique);
 
 // --- Generation for user-uploaded Goobers ---------------------------------
 
@@ -295,6 +309,7 @@ export function buildCatalog(goobers = []) {
   const cards = {};
   for (const card of ORIGINALS) cards[card.id] = card;
   for (const card of TREATS) cards[card.id] = card;
+  for (const card of UNIQUES) cards[card.id] = card;
   for (const goober of goobers) {
     if (!goober || !goober.id) continue;
     const card = cardFromGoober(goober);
@@ -304,8 +319,14 @@ export function buildCatalog(goobers = []) {
   return cards;
 }
 
+// Every card anyone can collect (Unique cards aren't counted: only their owner can have one).
 export function collectibleIds(catalog) {
-  return Object.values(catalog).filter(card => !card.token).map(card => card.id);
+  return Object.values(catalog).filter(isPoolCard).map(card => card.id);
+}
+
+// The cards one player can see in their collection: everything collectible plus their own Unique cards.
+export function playerCardIds(catalog, ownedFn) {
+  return [...collectibleIds(catalog), ...Object.values(catalog).filter(card => card.unique && ownedFn(card.id) > 0).map(card => card.id)];
 }
 
 export function isCollectible(catalog, id) {
@@ -369,7 +390,7 @@ export function toppedUpDeck(catalog, ownedCounts, rng = Math.random) {
 export function autoDeck(catalog, ownedCounts = null, rng = Math.random) {
   const pool = [];
   for (const card of Object.values(catalog)) {
-    if (card.token) continue;
+    if (card.token || (card.unique && !ownedCounts)) continue;
     const owned = ownedCounts ? Math.min(ownedCounts[card.id] || 0, MAX_COPIES[card.rarity]) : MAX_COPIES[card.rarity];
     for (let i = 0; i < owned; i++) pool.push({ card, score: RARITY_BONUS[card.rarity] * 2 + (card.type === "minion" ? 1.5 : 0) + rng() * 3 });
   }

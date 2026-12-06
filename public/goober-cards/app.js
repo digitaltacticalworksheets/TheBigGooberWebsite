@@ -1,5 +1,5 @@
 // Goober Cards app shell: menus, collection, packs, decks, and starting matches.
-import { buildCatalog, collectibleIds, MAX_COPIES, DECK_SIZE, RARITIES, RARITY_LABEL, CATEGORIES, CATEGORY_STYLE, KEYWORDS, STATUS, HERO_POWERS, autoDeck, validateDeck } from "./cards.js";
+import { buildCatalog, collectibleIds, playerCardIds, MAX_COPIES, DECK_SIZE, RARITIES, RARITY_LABEL, CATEGORIES, CATEGORY_STYLE, KEYWORDS, STATUS, HERO_POWERS, autoDeck, validateDeck } from "./cards.js";
 import { createGame, STARTING_HP, BOARD_LIMIT } from "./engine.js";
 import { AI_LEVELS } from "./ai.js";
 import { SoloMatch, showTrophyCase } from "./battle.js";
@@ -931,7 +931,7 @@ function toggleSound() {
 }
 
 function pickPortrait() {
-  const options = collectibleIds(catalog).map(id => catalog[id]).filter(c => c.type === "minion" && c.art?.image && store.owned(c.id) > 0);
+  const options = playerCardIds(catalog, store.owned).map(id => catalog[id]).filter(c => c.type === "minion" && c.art?.image && store.owned(c.id) > 0);
   const current = profile().hero || "original-goober";
   const m = modal(`<h2>Pick your portrait</h2><p>Any Goober you own can be your hero.</p>
     <div class="card-grid" style="grid-template-columns:repeat(auto-fill,minmax(80px,1fr))">${options.map(c => `<button class="grid-cell" data-pick="${esc(c.id)}" style="border-radius:50%;overflow:hidden;aspect-ratio:1;border:4px solid ${c.id === current ? "#ffd34d" : "#1f1f1f"};background:#fff url('${esc(c.art.image)}') center/cover"><span style="position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.6);color:#fff;font-size:.7rem;font-weight:800;padding:2px">${esc(c.name)}</span></button>`).join("") || "<p>Open some packs to unlock portraits!</p>"}</div>
@@ -1574,7 +1574,7 @@ function showPulls(el, pulls, type, close) {
 // ------------------------------------------------------------------ collection
 function filteredCards(filters, { ownedOnly = false } = {}) {
   const q = filters.search.trim().toLowerCase();
-  return collectibleIds(catalog).map(id => catalog[id]).filter(card => {
+  return playerCardIds(catalog, store.owned).map(id => catalog[id]).filter(card => {
     if (filters.rarity !== "all" && card.rarity !== filters.rarity) return false;
     if (filters.category !== "all") {
       if (filters.category === "treat" ? card.type !== "spell" : card.category !== filters.category) return false;
@@ -1588,7 +1588,7 @@ function filteredCards(filters, { ownedOnly = false } = {}) {
 }
 
 function filterBarHTML(f, { showOwned = true } = {}) {
-  const cats = ["all", "treat", ...CATEGORIES];
+  const cats = ["all", "treat", ...CATEGORIES, ...(playerCardIds(catalog, store.owned).some(id => catalog[id].unique) ? ["unique"] : [])];
   return `<div class="filters">
     <input type="search" placeholder="Search cards…" value="${esc(f.search)}" data-search>
     <div class="chips">${["all", ...RARITIES].map(r => `<button class="chip ${r} ${f.rarity === r ? "on" : ""}" data-rarity="${r}">${r === "all" ? "All" : RARITY_LABEL[r]}</button>`).join("")}

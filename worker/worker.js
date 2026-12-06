@@ -1,4 +1,4 @@
-import { buildCatalog, validateDeck, cardFromGoober, heroPowerOf, borrowAllowance } from "../public/goober-cards/cards.js";
+import { buildCatalog, validateDeck, cardFromGoober, heroPowerOf, borrowAllowance, uniquesFor } from "../public/goober-cards/cards.js";
 import { createGame, applyAction, viewFor, eventsFor } from "../public/goober-cards/engine.js";
 import * as econ from "../public/goober-cards/economy.js";
 import { showcaseFor } from "../public/goober-cards/trophies.js";
@@ -101,7 +101,9 @@ export class CardBattleRoom {
         try { trophies = showcaseFor(await loadProfile(this.env, account.id), await this.getCatalog()); }
         catch (error) { console.error(error); }
       }
-      this.room.seats[seat] = { ...(prev || { deck: null }), token, name: displayName, hero, connected: true, userId: account?.id || prev?.userId || null, trophies };
+      const catalog = await this.getCatalog();
+      const safeHero = catalog[hero]?.unique && !uniquesFor(account?.username).includes(hero) ? "" : hero;
+      this.room.seats[seat] = { ...(prev || { deck: null }), token, name: displayName, hero: safeHero, connected: true, userId: account?.id || prev?.userId || null, trophies };
       if (this.room.game) this.room.game.players[seat].name = displayName;
     }
 
@@ -231,10 +233,11 @@ export class CardBattleRoom {
   // fewer cards than a deck needs may borrow Commons to fill the gap (see borrowAllowance).
   async checkOwnership(seat, entries) {
     const userId = this.room.seats[seat]?.userId;
+    const catalog = await this.getCatalog();
+    if (!userId && entries.some(e => catalog[e.id]?.unique)) throw new Error("Unique cards can only be played by their owner.");
     if (!userId) return;
     const row = await this.env.DB.prepare(`SELECT data FROM profiles WHERE user_id = ?`).bind(userId).first();
     const profile = econ.normalizeProfile(row ? JSON.parse(row.data) : null);
-    const catalog = await this.getCatalog();
     const owned = Object.fromEntries(Object.keys(profile.cards).map(id => [id, econ.ownedCount(profile, id)]));
     let borrow = borrowAllowance(catalog, owned);
     const need = {}, shiny = {};
@@ -1371,8 +1374,13 @@ async function logout(request, env) {
 async function getProfile(request, env) {
   const user = await requireUser(request, env);
   if (!user) return unauthorized();
-  const row = await env.DB.prepare(`SELECT data, version, updated_at FROM profiles WHERE user_id = ?`).bind(user.id).first();
+  let row = await env.DB.prepare(`SELECT data, version, updated_at FROM profiles WHERE user_id = ?`).bind(user.id).first();
   if (!row) return jsonResponse({ data: null, version: 0 }, 200, NO_STORE_HEADERS);
+  // Hand out (or take back) Unique cards the first time the profile is read after a change.
+  if (econ.grantUniques(econ.normalizeProfile(JSON.parse(row.data)), user.username).changed) {
+    const out = await applyEconomy(env, user.id, user.username, p => ({ ok: true }));
+    row = { data: JSON.stringify(out.profile), version: out.version, updated_at: new Date().toISOString() };
+  }
   return jsonResponse({ data: JSON.parse(row.data), version: row.version, updatedAt: row.updated_at }, 200, NO_STORE_HEADERS);
 }
 
@@ -1432,6 +1440,7 @@ async function applyEconomy(env, userId, username, change) {
     if (!row) profile.name = username;
     const result = await change(profile);
     if (!result?.ok) return { ok: false, result, profile, version: row?.version || 0 };
+    econ.grantUniques(profile, username);
     const data = JSON.stringify(profile);
     if (data.length > MAX_PROFILE_BYTES) return { ok: false, result: { ok: false, error: "Save data is too big." }, profile, version: row?.version || 0 };
     if (!row) {
