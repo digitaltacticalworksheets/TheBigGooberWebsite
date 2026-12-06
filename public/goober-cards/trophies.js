@@ -18,7 +18,7 @@ export const TROPHIES = [
   { id: "packs", icon: "🎁", name: "Pack Ripper", goal: n => `Open ${n} packs`, goals: [5, 50, 200], value: p => p.stats.packsOpened },
   { id: "shiny", icon: "✨", name: "Shiny Hunter", goal: n => `Pull ${n} shin${n === 1 ? "y" : "ies"}`, goals: [1, 10, 50], value: p => p.stats.shinies },
   { id: "collector", icon: "📚", name: "Collector", goal: n => `Own ${n}% of all cards`, goals: [25, 50, 100], value: (p, catalog) => {
-    const all = Object.values(catalog || {}).filter(c => !c.token).map(c => c.id);
+    const all = Object.values(catalog || {}).filter(c => !c.token && !c.unique).map(c => c.id);
     if (!all.length) return 0;
     const mine = new Set(owned(p));
     return Math.floor((all.filter(id => mine.has(id)).length / all.length) * 100);

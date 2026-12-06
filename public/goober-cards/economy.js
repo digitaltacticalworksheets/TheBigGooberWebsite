@@ -1,7 +1,7 @@
 // Goober Cards economy rules: packs, coins, crafting, rewards.
 // Pure functions on a profile object, shared by the browser (guest mode) and the
 // worker (logged-in players, where the server is the source of truth).
-import { MAX_COPIES, RARITIES, HERO_POWERS } from "./cards.js";
+import { MAX_COPIES, RARITIES, HERO_POWERS, isPoolCard, uniquesFor, UNIQUE_IDS } from "./cards.js";
 
 export const PACKS = {
   goober: { id: "goober", name: "Goober Pack", price: 100, size: 5, blurb: "5 cards from the whole set. At least one Rare or better.", color: "#ffd34d", shinyChance: 0.06, onlyGoobers: false },
@@ -229,7 +229,7 @@ export function openPack(p, type, catalog, rng = Math.random) {
   const pool = {};
   for (const r of RARITIES) pool[r] = [];
   for (const card of Object.values(catalog)) {
-    if (card.token) continue;
+    if (!isPoolCard(card)) continue;
     if (def.onlyGoobers && card.type !== "minion") continue;
     pool[card.rarity].push(card.id);
   }
@@ -301,7 +301,7 @@ export function recordCreation(p, gooberId) {
 
 export function craftCard(p, id, catalog) {
   const card = catalog[id];
-  if (!card || card.token) return { ok: false, error: "That card can't be crafted." };
+  if (!isPoolCard(card)) return { ok: false, error: "That card can't be crafted." };
   if (ownedCount(p, id) >= MAX_COPIES[card.rarity]) return { ok: false, error: "You already have the max playable copies." };
   const cost = craftCostFor(p, card);
   if (p.coins < cost) return { ok: false, error: `You need ${cost - p.coins} more coins.` };
@@ -395,7 +395,7 @@ export function importGuestProfile(guest, catalog) {
   let budget = GUEST_IMPORT.extraCards, legendaries = 0, shinies = 0;
   for (const [id, entry] of Object.entries(g.cards)) {
     const card = catalog[id];
-    if (!card || card.token) continue;
+    if (!isPoolCard(card)) continue;
     const have = p.cards[id]?.n || 0;
     const want = Math.min(Math.floor(entry?.n || 0), MAX_COPIES[card.rarity]);
     let extra = Math.min(Math.max(0, want - have), budget);
@@ -414,6 +414,27 @@ export function importGuestProfile(guest, catalog) {
   return p;
 }
 
+// Server only: Unique cards belong to one account each. Their owner always has exactly
+// one copy (it can't be recycled, traded, or lost) and nobody else can hold one.
+export function grantUniques(p, username) {
+  const mine = new Set(uniquesFor(username));
+  let changed = false;
+  for (const id of UNIQUE_IDS) {
+    const n = p.cards[id]?.n || 0;
+    if (mine.has(id) && n !== 1) {
+      if (!n) p.newCards[id] = true;
+      p.cards[id] = { n: 1, s: Math.min(1, p.cards[id]?.s || 0) };
+      changed = true;
+    } else if (!mine.has(id) && (n || p.cards[id])) {
+      delete p.cards[id];
+      delete p.newCards[id];
+      if (p.hero === id) p.hero = null;
+      changed = true;
+    }
+  }
+  return { ok: true, changed };
+}
+
 // ---------------------------------------------------------------- trading
 // Friends can trade cards: any mix both players agree to, up to TRADE_MAX_CARDS each
 // way (a gift has nothing coming back). The game server checks and swaps both profiles
@@ -426,7 +447,7 @@ export const TRADE_EXPIRE_DAYS = 7;
 export function tradeList(list, catalog) {
   if (!Array.isArray(list) || list.length > TRADE_MAX_CARDS) return null;
   const ids = list.map(id => String(id || "").slice(0, 80));
-  return ids.every(id => catalog[id] && !catalog[id].token) ? ids : null;
+  return ids.every(id => isPoolCard(catalog[id])) ? ids : null;
 }
 
 const countIds = ids => ids.reduce((m, id) => ((m[id] = (m[id] || 0) + 1), m), {});
