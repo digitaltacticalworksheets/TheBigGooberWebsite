@@ -6,7 +6,7 @@ import { SoloMatch, showTrophyCase } from "./battle.js";
 import { TutorialMatch, createTutorialState } from "./tutorial.js";
 import { OnlineMatch, createRoom, findMatch, liveGames, roomStatus, hasSeatIn } from "./online.js";
 import * as store from "./collection.js";
-import { RANK_TIERS, RANK_POINTS, tierFor, nextTier, craftCostFor, isCreator, CREATOR_DISCOUNT } from "./economy.js";
+import { RANK_TIERS, RANK_POINTS, tierFor, nextTier, craftCostFor, isCreator, CREATOR_DISCOUNT, STREAK_BONUS, streakBonus, streakOn, utcDay } from "./economy.js";
 import * as account from "./account.js";
 import { $, $$, esc, sleep, cardHTML, cardBackHTML, toast, modal, confirmDialog, keywordGlossary, onLongPress, creatorLine } from "./ui.js";
 import { sfx, setSoundEnabled, buzz } from "./sound.js";
@@ -182,7 +182,8 @@ function renderHome() {
       <h1>Goober Cards<small>Collect Goobers. Farm aura. Bonk your friends.</small></h1>
     </div>
     ${christmasBannerHTML()}
-    ${account.currentUser() || !store.hasProgress() ? "" : `<button class="save-nudge" data-save-nudge>☁️ <b>Don't lose your cards.</b> Make a free account to save them. <span>Sign up →</span></button>`}
+    ${account.currentUser() || !store.hasProgress() ? "" : `<button class="save-nudge" data-save-nudge>☁️ <b>Don't lose your cards.</b> Make a free account to save them and start a daily streak. <span>Sign up →</span></button>`}
+    ${account.currentUser() ? streakStripHTML(p) : ""}
     <section class="home-hero">
       ${christmasLightsHTML()}
       <div>
@@ -214,6 +215,8 @@ function renderHome() {
   const nudge = $("[data-save-nudge]", app);
   if (nudge) nudge.onclick = () => showAccount("signup");
   $("[data-hero]", app).onclick = pickPortrait;
+  const streak = $("[data-streak]", app);
+  if (streak) streak.onclick = showStreak;
   if (!p.name) askName();
   else { maybeDaily(); announceTrophies(); }
 }
@@ -820,11 +823,75 @@ function showAccount(mode = "login", { onDone, onCancel } = {}) {
   });
 }
 
+// --- Daily streak (logged-in players; the server keeps count in UTC days) -------
+const rewardLabel = b => [`🎁 ${1 + b.packs} pack${b.packs ? "s" : ""}`, b.coins ? `${COIN}${b.coins}` : ""].filter(Boolean).join(" + ");
+
+// Hours until the next UTC day starts (when the next daily drop unlocks).
+function hoursToNextDay() {
+  const now = new Date();
+  const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+  return Math.max(1, Math.ceil((next - now.getTime()) / 3600000));
+}
+
+// The 7 days of the current cycle: done, today, and what's coming.
+function streakTrackHTML(count, claimedToday = true) {
+  const at = count > 0 ? ((count - 1) % STREAK_BONUS.length) + 1 : 0;
+  const cycleStart = count > 0 ? count - at : 0;
+  return `<div class="streak-track">${STREAK_BONUS.map((b, i) => {
+    const day = i + 1;
+    const state = day < at || (day === at && claimedToday) ? "done" : day === at || (!claimedToday && day === at + 1) ? "today" : "";
+    return `<div class="streak-day ${state} ${day === STREAK_BONUS.length ? "big" : ""}"><small>Day ${cycleStart + day}</small><span>${state === "done" ? "✅" : b.packs ? "🎁" : b.coins ? "🪙" : "📦"}</span><em>${[b.packs ? "+🎁" : "", b.coins ? `+${b.coins}` : ""].filter(Boolean).join("<br>") || "🎁"}</em></div>`;
+  }).join("")}</div>`;
+}
+
+function streakStripHTML(p) {
+  const s = streakOn(p, utcDay());
+  const next = streakBonus(s.claimedToday ? s.count + 1 : s.count + 1);
+  const line = s.claimedToday
+    ? `Next drop in ${hoursToNextDay()}h: <b>${rewardLabel(next)}</b>. Miss a day and it resets.`
+    : `Your daily drop is ready.`;
+  return `<button class="streak-strip" data-streak>
+    <span class="flame">🔥</span>
+    <span class="txt"><b>${s.count ? `${s.count}-day streak` : "Start a daily streak"}</b><small>${line}</small></span>
+    <span class="best">Best<br><b>${s.best}</b></span>
+  </button>`;
+}
+
+function showStreak() {
+  const s = streakOn(profile(), utcDay());
+  modal(`<div style="text-align:center"><div style="font-size:3.4rem">🔥</div><h2>${s.count ? `${s.count}-Day Streak` : "Daily Streak"}</h2>
+    <p>Grab your free daily drop every day to grow your streak. Each day of the week adds a bonus, and day 7 is the big one. Miss a day and it starts again at day 1.</p>
+    ${streakTrackHTML(s.count, s.claimedToday)}
+    <p class="muted">${s.claimedToday ? `Next drop in ${hoursToNextDay()}h.` : "Today's drop is waiting."} Best streak: ${s.best} day${s.best === 1 ? "" : "s"}.</p>
+    <div class="actions" style="justify-content:center"><button class="btn primary" data-close>Nice</button></div></div>`);
+}
+
+// The claimed gift stays until its pop-up is closed: a screen refresh right after
+// loading (e.g. when the login check finishes) would otherwise wipe it unseen.
+let dailyGift = null, dailyClaiming = false;
 async function maybeDaily() {
-  const gift = await account.econ.claimDaily();
-  if (!gift || !location.hash.match(/^(#home)?$/)) return;
-  sfx.coins();
-  modal(`<div style="text-align:center"><div style="font-size:4rem">🎁</div><h2>Daily Drop</h2><p>Free Goober Pack. Come back tomorrow for another one. Don't break the streak.</p><div class="actions" style="justify-content:center"><button class="btn" data-close>Later</button><a class="btn primary" href="#packs" data-close>Rip it</a></div></div>`, { onClose: () => renderHome() });
+  if (!dailyGift && !dailyClaiming && !(account.currentUser() && streakOn(profile(), utcDay()).claimedToday)) {
+    dailyClaiming = true;
+    try { dailyGift = await account.econ.claimDaily(); } finally { dailyClaiming = false; }
+    if (dailyGift) sfx.coins();
+  }
+  const gift = dailyGift;
+  if (!gift || gift.popup?.isConnected || !location.hash.match(/^(#home)?$/)) return;
+  const done = () => { dailyGift = null; renderHome(); };
+  if (!gift.streak) {
+    // Guests: just the pack (streaks need an account so they can't be faked).
+    gift.popup = modal(`<div style="text-align:center"><div style="font-size:4rem">🎁</div><h2>Daily Drop</h2><p>Free Goober Pack. Come back tomorrow for another one.</p><p class="muted">🔥 Log in to build a daily streak for bonus coins and packs.</p><div class="actions" style="justify-content:center"><button class="btn" data-close>Later</button><a class="btn primary" href="#packs" data-close>Rip it</a></div></div>`, { onClose: done }).el;
+    return;
+  }
+  const b = streakBonus(gift.streak);
+  const title = gift.streak === 1 ? "Daily Drop" : `🔥 ${gift.streak}-Day Streak!`;
+  const lost = gift.lost ? `<p class="muted">Your ${gift.lost}-day streak ended. Back to day 1. Don't miss tomorrow.</p>` : "";
+  gift.popup = modal(`<div style="text-align:center"><div style="font-size:4rem">${gift.streak % 7 === 0 ? "🏆" : "🎁"}</div><h2>${title}</h2>
+    <p>Today: <b>${rewardLabel(b)}</b>${gift.streak % 7 === 0 ? ". Big day!" : "."}</p>
+    ${lost}
+    ${streakTrackHTML(gift.streak)}
+    <p class="muted">Come back tomorrow for <b>${rewardLabel(streakBonus(gift.streak + 1))}</b>.</p>
+    <div class="actions" style="justify-content:center"><button class="btn" data-close>Later</button><a class="btn primary" href="#packs" data-close>Rip it</a></div></div>`, { onClose: done }).el;
 }
 
 function showSettings() {

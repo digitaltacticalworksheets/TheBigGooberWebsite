@@ -177,7 +177,7 @@ export const econ = {
   async claimDaily() {
     if (!loggedIn()) return store.claimDaily();
     const r = await serverEcon("daily");
-    return r.ok ? { packs: 1 } : null;
+    return r.ok ? r : null;
   },
   async buyPack(type) { return loggedIn() ? serverEcon("buy", { type }) : store.buyPack(type); },
   async openPack(type, catalog) { return loggedIn() ? serverEcon("open", { type }) : store.openPack(type, catalog); },

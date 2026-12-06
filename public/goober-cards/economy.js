@@ -48,6 +48,7 @@ export function freshProfile() {
     showcase: [],
     tutorialDone: false,
     lastDaily: "",
+    streak: { count: 0, best: 0 },
     lastWinDay: "",
     rewardDay: { day: "", solo: 0, online: 0 },
     openMatch: null,
@@ -87,6 +88,9 @@ export function normalizeProfile(data) {
   p.friends = people(p.friends).slice(0, FRIEND_LIMIT);
   p.friendIn = people(p.friendIn).slice(-FRIEND_REQUEST_LIMIT);
   p.friendOut = people(p.friendOut).slice(-FRIEND_REQUEST_LIMIT);
+  // Daily streak: only the server changes it (a device save can't).
+  const st = p.streak && typeof p.streak === "object" ? p.streak : {};
+  p.streak = { count: Math.max(0, Math.floor(Number(st.count) || 0)), best: Math.max(0, Math.floor(Number(st.best) || 0)) };
   p.rank = { ...freshRank(), ...(p.rank && typeof p.rank === "object" ? p.rank : {}) };
   p.rank.rp = Math.max(0, Math.floor(Number(p.rank.rp) || 0));
   return p;
@@ -148,12 +152,46 @@ function addCard(p, id, shiny) {
   p.cards[id] = entry;
 }
 
-// One free Goober Pack per day.
-export function claimDaily(p, day) {
+// Daily streak (logged-in players; the game server keeps it): claiming the daily drop on
+// back-to-back days grows the streak, and a missed day starts it again at 1. On top of
+// the free pack, each day of a repeating 7-day cycle adds a bonus.
+export const STREAK_BONUS = [
+  { coins: 0, packs: 0 },   // day 1: just the free pack
+  { coins: 25, packs: 0 },
+  { coins: 50, packs: 0 },
+  { coins: 0, packs: 1 },
+  { coins: 75, packs: 0 },
+  { coins: 100, packs: 0 },
+  { coins: 150, packs: 1 }  // day 7, then the cycle starts over
+];
+export const streakBonus = count => STREAK_BONUS[(Math.max(1, count) - 1) % STREAK_BONUS.length];
+
+// The day before a "YYYY-MM-DD" day.
+export function dayBefore(day) {
+  const [y, m, d] = String(day).split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
+}
+
+// The streak as of `day`: still alive if the last claim was today or yesterday.
+export function streakOn(p, day) {
+  const alive = p.lastDaily === day || p.lastDaily === dayBefore(day);
+  return { count: alive ? p.streak.count : 0, best: p.streak.best, claimedToday: p.lastDaily === day };
+}
+
+// One free Goober Pack per day, plus the streak bonus when `streak` is on.
+export function claimDaily(p, day, { streak = false } = {}) {
   if (p.lastDaily === day) return { ok: false, error: "Already claimed today." };
+  const continues = p.lastDaily === dayBefore(day);
+  const lost = !continues && p.streak.count > 1 ? p.streak.count : 0;
   p.lastDaily = day;
   p.packs.goober = (p.packs.goober || 0) + 1;
-  return { ok: true, packs: 1 };
+  if (!streak) return { ok: true, packs: 1 };
+  p.streak.count = continues ? p.streak.count + 1 : 1;
+  p.streak.best = Math.max(p.streak.best, p.streak.count);
+  const bonus = streakBonus(p.streak.count);
+  p.coins += bonus.coins;
+  p.packs.goober += bonus.packs;
+  return { ok: true, packs: 1 + bonus.packs, coins: bonus.coins, streak: p.streak.count, best: p.streak.best, lost };
 }
 
 export function buyPack(p, type) {
