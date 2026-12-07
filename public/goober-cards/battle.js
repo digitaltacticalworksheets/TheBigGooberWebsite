@@ -9,6 +9,49 @@ import { readShowcase } from "./trophies.js";
 export const EMOTES = { hello: "Sup 👋", wow: "W 🔥", oops: "L 😭", thanks: "💀💀💀", woof: "Skill issue 🤡", gg: "GG 🤝" };
 
 // A player's showcased trophies, as a pop-up. `showcase` comes from readShowcase().
+// A Unique card (like Admin Goober) hitting the board: it drops in stretched, squashes on
+// landing, bounces, wobbles, and throws a burst of sparkles and confetti behind itself.
+// The whole thing is over in 0.75s. Web Animations keep it running through re-renders.
+const UNIQUE_SPARKS = ["#ffd34d", "#ff8bd1", "#8ed3ff", "#98e7a7", "#ffffff", "#ff9f45"];
+export function uniqueEntrance(el) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250, easing: "ease-out" });
+    return;
+  }
+  const o = "50% 100%"; // squash from the feet, like it landed
+  el.animate([
+    { offset: 0, transformOrigin: o, transform: "translateY(-110%) scale(0.72, 1.38)", opacity: 0 },
+    { offset: 0.12, opacity: 1 },
+    { offset: 0.3, transformOrigin: o, transform: "translateY(0) scale(1.36, 0.66)", easing: "cubic-bezier(0.2, 0.8, 0.3, 1)" },
+    { offset: 0.46, transformOrigin: o, transform: "translateY(-16%) scale(0.86, 1.16)", easing: "cubic-bezier(0.5, 0, 0.8, 0.4)" },
+    { offset: 0.6, transformOrigin: o, transform: "translateY(0) scale(1.12, 0.9)" },
+    { offset: 0.7, transformOrigin: o, transform: "scale(0.98, 1.03) rotate(0deg)" },
+    { offset: 0.8, transformOrigin: o, transform: "rotate(-6deg)" },
+    { offset: 0.9, transformOrigin: o, transform: "rotate(3.5deg)" },
+    { offset: 1, transformOrigin: o, transform: "none", opacity: 1 }
+  ], { duration: 720, easing: "ease-out" });
+
+  // Sparkle and confetti burst, starting as it lands.
+  const burst = document.createElement("div");
+  burst.className = "unique-burst";
+  burst.setAttribute("aria-hidden", "true");
+  const count = 16;
+  for (let i = 0; i < count; i++) {
+    const p = document.createElement("i");
+    const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+    const dist = (0.55 + Math.random() * 0.4) * 6.5; // em: a minion is about 6.5em wide
+    p.className = i % 2 ? "spark" : "confetti";
+    p.style.setProperty("--dx", `${(Math.cos(angle) * dist).toFixed(2)}em`);
+    p.style.setProperty("--dy", `${(Math.sin(angle) * dist * 0.85 - 0.8).toFixed(2)}em`);
+    p.style.setProperty("--spin", `${(Math.random() < 0.5 ? -1 : 1) * (180 + Math.random() * 360)}deg`);
+    p.style.setProperty("--delay", `${Math.round(Math.random() * 60)}ms`);
+    p.style.background = UNIQUE_SPARKS[i % UNIQUE_SPARKS.length];
+    burst.appendChild(p);
+  }
+  el.prepend(burst);
+  setTimeout(() => burst.remove(), 800);
+}
+
 export function showTrophyCase(name, showcase) {
   if (!showcase) return;
   modal(`<h2>🏆 ${esc(name)}'s trophies</h2>
@@ -248,6 +291,7 @@ export class Battle {
   renderBoard(container, minions, mine, targets, summoned) {
     const before = new Map([...container.children].filter(el => el.dataset.uid).map(el => [el.dataset.uid, el.getBoundingClientRect()]));
     const existing = new Map([...container.children].filter(el => el.dataset.uid).map(el => [el.dataset.uid, el]));
+    const entrances = [];
     const nodes = minions.map(m => {
       const def = this.def(m.id) || { name: "?", category: "random", art: { emoji: "❓" } };
       let el = existing.get(m.uid);
@@ -263,7 +307,9 @@ export class Battle {
       if (mine && m.sick && !m.frozen && this.myTurn) cls.push("sick");
       if (this.sel?.uid === m.uid) cls.push("selected");
       if (targets.has(m.uid)) cls.push(mine ? "friendly-target" : "targetable");
-      if (summoned.has(m.uid)) cls.push("summoned");
+      if (summoned.has(m.uid)) {
+        if (def.unique) entrances.push(el); else cls.push("summoned");
+      }
       el.className = cls.filter(Boolean).join(" ");
       const atk = $(".atk", el), hp = $(".hp", el);
       atk.textContent = m.attack;
@@ -285,6 +331,7 @@ export class Battle {
       return;
     }
     container.replaceChildren(...nodes);
+    for (const el of entrances) uniqueEntrance(el);
     // FLIP: slide surviving minions into their new spots.
     for (const el of nodes) {
       const prev = before.get(el.dataset.uid);
